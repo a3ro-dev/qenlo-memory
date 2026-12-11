@@ -286,6 +286,7 @@ def _sess_agg(lam, depth=3):
         best, per = {}, {}
         for i, v in sorted(s.items(), key=lambda x: -x[1]):
             for u in idx.h.unit[i]:
+                u = u.split(":")[0]  # LoCoMo units are turns ("D3:5"); group them by session ("D3")
                 per.setdefault(u, []).append(v)
                 best.setdefault(u, i)
         agg = {u: v[0] + lam * sum(v[1:depth]) for u, v in per.items()}
