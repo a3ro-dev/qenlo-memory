@@ -565,7 +565,8 @@ class Store:
         k = max(1, min(int(k), 64))
         vector = self.embed([query], query=True)[0]
         # 64 is qenlo's largest k. a wider pool lets bm25 and the vector channel agree on more rows: on LongMemEval-S
-        # (MiniLM, research/src/rankers.py time_interp_64) it moved R_any@5 98.72 -> 98.94 and NDCG@10 93.98 -> 94.06
+        # (research/src/rankers.py recall_prod vs recall_prod_50, bge-small) it moved R_all@5 92.13 -> 92.34, R_all@10
+        # 96.38 -> 97.23 and NDCG@10 94.62 -> 94.81, with R_any@5 unchanged at 98.94
         pool = 64  # qenlo filters kind and time; agent/project trim afterwards
         dense, words = _norm(self._dense(vector, kind, pool)), _lexical(self._words(query, kind, pool))
         window = time_window(query, now or int(time.time() * 1000))
