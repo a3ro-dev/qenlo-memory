@@ -269,3 +269,35 @@ def episode_boost(idx, q, qv, lam=0.5, top_sessions=3):
     t = {d: turn.get(d, 0) / hi for d in cand}
     rho = {d: max(t[d], lam * t[d] + (1 - lam) * sess.get(_session(idx, d), 0)) for d in cand}
     return sorted(rho, key=rho.get, reverse=True)
+
+
+# --- H5: session-level evidence. a session that matches the query in several turns is more likely to hold
+# the answer than one with a single lucky turn, which matters most when every gold session has to be found.
+def _turn_scores(idx, q, qv, k=64):
+    d, l = _norm(idx.dense(qv, k=k)), _norm(idx.lexical(q.text, k=k))
+    w = time_window(q.text, q.when)
+    t = _norm(idx.dense(qv, k=20, lo=w[0], hi=w[1])) if w else {}
+    return {i: 0.5 * d.get(i, 0) + 0.5 * l.get(i, 0) + 0.25 * t.get(i, 0) for i in d.keys() | l.keys() | t.keys()}
+
+
+def _sess_agg(lam, depth=3):
+    def f(idx, q, qv):
+        s = _turn_scores(idx, q, qv)
+        best, per = {}, {}
+        for i, v in sorted(s.items(), key=lambda x: -x[1]):
+            for u in idx.h.unit[i]:
+                per.setdefault(u, []).append(v)
+                best.setdefault(u, i)
+        agg = {u: v[0] + lam * sum(v[1:depth]) for u, v in per.items()}
+        return [best[u] for u in sorted(agg, key=agg.get, reverse=True)]
+    return f
+
+
+sess_agg_10 = _sess_agg(0.1)
+sess_agg_25 = _sess_agg(0.25)
+
+
+def time_interp_64(idx, q, qv):
+    """time_interp with a 64-candidate pool per channel (qenlo's k limit) instead of 50."""
+    s = _turn_scores(idx, q, qv)
+    return sorted(s, key=s.get, reverse=True)

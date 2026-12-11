@@ -11,3 +11,4 @@ shots/
 research/data/llmcache.sqlite
 research/data/llmcache.sqlite-journal
 .design/
+research/data/models/

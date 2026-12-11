@@ -564,7 +564,9 @@ class Store:
             raise ValueError(f"kind must be one of: {', '.join(KINDS)}")
         k = max(1, min(int(k), 64))
         vector = self.embed([query], query=True)[0]
-        pool = 64 if agent or project else max(50, k)  # qenlo filters kind and time; agent/project trim afterwards
+        # 64 is qenlo's largest k. a wider pool lets bm25 and the vector channel agree on more rows: on LongMemEval-S
+        # (MiniLM, research/src/rankers.py time_interp_64) it moved R_any@5 98.72 -> 98.94 and NDCG@10 93.98 -> 94.06
+        pool = 64  # qenlo filters kind and time; agent/project trim afterwards
         dense, words = _norm(self._dense(vector, kind, pool)), _lexical(self._words(query, kind, pool))
         window = time_window(query, now or int(time.time() * 1000))
         timed = _norm(self._dense(vector, kind, 20, *window)) if window else {}
