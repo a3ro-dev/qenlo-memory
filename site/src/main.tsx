@@ -315,22 +315,29 @@ island("chart-qa", () => {
 })
 
 island("chart-qenlo", () => {
-  const rows = [{ k: "exact search p95, ms", qenlo: 12.9, milvus: 76.2, lance: 242.3 }]
+  // times faster than the fastest other engine, per filter, over the 6 setups each
+  const rows = [
+    { f: "none", median: 5.5, smallest: 2.5 },
+    { f: "50% by time", median: 8.8, smallest: 3.8 },
+    { f: "10% by time", median: 4.3, smallest: 3.0 },
+    { f: "1% by time", median: 4.2, smallest: 2.3 },
+    { f: "one user", median: 3.8, smallest: 2.7 },
+    { f: "user, half history", median: 4.2, smallest: 1.9 },
+  ]
   const config = {
-    qenlo: { label: "qenlo", color: YELLOW },
-    milvus: { label: "Milvus Lite 3.0", color: "#8c98d8" },
-    lance: { label: "LanceDB 0.38", color: "#4a5aa8" },
+    median: { label: "median lead, x", color: YELLOW },
+    smallest: { label: "smallest lead, x", color: "#8c98d8" },
   }
   return (
-    <div class="h-64">
+    <div class="h-72">
       <BarChart data={rows} config={config} bloom="low">
         <Grid horizontal />
+        <XAxis dataKey="f" />
         <YAxis tickCount={4} />
-        <Bar dataKey="qenlo" />
-        <Bar dataKey="milvus" variant="hatched" />
-        <Bar dataKey="lance" variant="dotted" />
+        <Bar dataKey="median" />
+        <Bar dataKey="smallest" variant="hatched" />
         <Legend align="right" />
-        <Tooltip labelKey="k" />
+        <Tooltip labelKey="f" />
       </BarChart>
     </div>
   )
