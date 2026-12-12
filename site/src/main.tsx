@@ -119,7 +119,7 @@ island("hero-world", () => {
     if (reduced) return
     const t0 = performance.now()
     const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / 3200)
+      const t = Math.min(1, Math.max(0, (now - t0) / 3200))
       setBuild(1 - Math.pow(1 - t, 3))
       if (t < 1) requestAnimationFrame(step)
     }
