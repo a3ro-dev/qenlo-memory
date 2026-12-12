@@ -36,6 +36,7 @@
   <nav aria-label="sections">
     <a href="#how">how it works</a>
     <a href="#numbers">numbers</a>
+    <a href="/qenlo-memory/paper/">paper</a>
     <a href="#qenlo">qenloDB</a>
     <a href="#install">install</a>
     <a class="gh" href="https://github.com/a3ro-dev/qenlo-memory">github</a>
@@ -53,6 +54,7 @@
       <pre class="fallback"><code>curl -fsSL https://raw.githubusercontent.com/a3ro-dev/qenlo-memory/main/install.sh | sh</code></pre>
     </div>
     <p class="facts">no llm inside, 37 ms recall, 52 MB installed, 25 agents wired in one run, 100 agents writing at once with 0 failures</p>
+    <p class="built-on">its own product, built on <a href="https://a3ro-dev.github.io/qenlo/">qenlo</a>, the vector database underneath. the <a href="/qenlo-memory/paper/">benchmark paper</a> has the numbers.</p>
   </div>
   <div class="hero-art">
     <div class="world" data-island="hero-world" role="img" aria-label="a sphere of 243 small cubes, one per memory in the author's store, assembling piece by piece"></div>
@@ -175,6 +177,7 @@ $ qenlo-memory recall "daemon port"
   <div class="sec-head">
     <h2 id="numbers-title">the numbers, losses included</h2>
     <p>everything here reproduces from <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research">research/</a> in the repo, including the ideas that made things worse. the dec 2026 run comes first. 0.5 doesn't change recall ranking, so the 0.4 numbers below it still hold.</p>
+    <p>that run is written up as a short <a href="/qenlo-memory/paper/">benchmark paper</a>, with the ablation, the per-type misses and the limits (<a href="/qenlo-memory/paper/qenlo-memory-benchmark-paper.pdf">pdf</a>).</p>
   </div>
 
   <div class="chart-block">
@@ -273,10 +276,10 @@ $ qenlo-memory recall "daemon port"
   <div class="split">
     <div>
       <h2 id="qenlo-title">under it, qenloDB</h2>
-      <p class="lede">qenlo is the embedded vector database i'm building, in rust. <span class="hi">one process owns one durable record store, filters run before ranking, and search is exact.</span> there's no index to tune and no server to run.</p>
+      <p class="lede">qenlo-memory is one product and qenlo is another. qenlo is the core: an embedded vector database i'm building, in rust, and qenlo-memory is an app built on top of it, through its python sdk. <span class="hi">one process owns one durable record store, filters run before ranking, and search is exact.</span> there's no index to tune and no server to run.</p>
       <p>indexes are disposable, application data isn't. so ids, vectors, metadata and tombstones live in one canonical store, and the cpu, wgpu, usearch and pytorch paths are structures built from it that can be thrown away and rebuilt. search runs on the cpu by default and moves to the gpu once a matrix is big enough to be worth moving.</p>
       <p>sdks for rust, python and typescript, and go, kotlin and swift build from source.</p>
-      <p><a class="link" href="https://a3ro-dev.github.io/qenlo/">qenlo's own site</a> <a class="link" href="https://github.com/a3ro-dev/qenlo">qenlo on github</a></p>
+      <p><a class="link" href="https://a3ro-dev.github.io/qenlo/">qenlo's own site</a> <a class="link" href="https://a3ro-dev.github.io/qenlo/paper/">its benchmark paper</a> <a class="link" href="https://github.com/a3ro-dev/qenlo">qenlo on github</a></p>
     </div>
     <figure class="qenlo-art">
       <div class="world" data-island="qenlo-world" role="img" aria-label="ten rows of records, each a row of sixteen float columns, building up as the page scrolls"></div>
@@ -301,7 +304,7 @@ $ qenlo-memory recall "daemon port"
         </tbody>
       </table>
     </div>
-    <p>across all 36 the smallest lead is 1.9x and the median 4.3x. that's what lets qenlo's own site say <a href="https://a3ro-dev.github.io/qenlo/#fine-print">state of the art</a>, with the fine print attached.</p>
+    <p>across all 36 the smallest lead is 1.9x and the median 4.3x. the <a href="https://a3ro-dev.github.io/qenlo/paper/">qenlo benchmark paper</a> has every number behind that, and every case where qenlo is slower.</p>
     <p class="loss">where it loses: FAISS loads data faster (0.15 s against 0.6 s on NYTimes), the int8 codes qenlo keeps cost about 6 bytes per dimension per row against 4, and through the python sdk the lead drops to about 1.3x on the smallest filter. approximate engines like FAISS HNSW answer faster when missing a few results is fine, and there's no arm or gpu result in this run.</p>
   </div>
 

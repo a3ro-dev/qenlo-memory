@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM-free memory retrieval for coding agents: a benchmark of qenlo-memory</title>
+<meta name="description" content="Retrieval-only benchmark of qenlo-memory on LongMemEval-S and LoCoMo, with no language model in the loop, compared against published LLM-free numbers.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: "Source Serif 4"; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/source-serif-4-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 400; font-style: italic; font-display: swap; src: url(fonts/source-serif-4-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; font-style: normal; font-display: swap; src: url(fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; font-style: italic; font-display: swap; src: url(fonts/source-serif-4-latin-600-italic.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url(fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2"); }
+
+:root {
+  --ink: #191919; --ink2: #555; --ink3: #777; --rule: #e2e2e2; --soft: #f6f6f4;
+  --blue: #257de0; --blue-ink: #1a5fb4;
+  --serif: "Source Serif 4", Charter, Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #fff; color: var(--ink); font-family: var(--serif); font-size: 18px; line-height: 1.6; }
+main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+a { color: var(--blue-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+p { margin: 0 0 1rem; hyphens: auto; }
+h1 { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; }
+h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin: 2.75rem 0 0.75rem; letter-spacing: -0.005em; }
+h3 { font-family: var(--sans); font-weight: 600; font-size: 0.98rem; margin: 2rem 0 0.5rem; }
+h2 .num, h3 .num { color: var(--ink3); font-weight: 500; margin-right: 0.5em; }
+code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); padding: 0.05em 0.3em; border-radius: 3px; }
+.kicker { font-family: var(--sans); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink3); margin-bottom: 0.75rem; }
+.byline { font-family: var(--sans); font-size: 0.9rem; color: var(--ink2); margin-bottom: 0.4rem; }
+.links { font-family: var(--sans); font-size: 0.88rem; margin: 0.75rem 0 2rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+.abstract { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 1.25rem 0 0.5rem; margin-bottom: 2rem; }
+.abstract h2 { margin-top: 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink3); }
+.abstract p { font-size: 0.97rem; }
+ol.questions { padding-left: 0; list-style: none; }
+ol.questions li { margin-bottom: 0.5rem; padding-left: 2.6rem; text-indent: -2.6rem; }
+ol.questions b { display: inline-block; width: 2.6rem; text-indent: 0; font-family: var(--sans); font-size: 0.9em; color: var(--blue-ink); }
+ol.findings li { margin-bottom: 0.7rem; }
+figure { margin: 2rem 0 2.25rem; }
+figure img { display: block; width: 100%; height: auto; }
+figcaption, .caption { font-family: var(--sans); font-size: 0.82rem; line-height: 1.5; color: var(--ink2); margin-top: 0.75rem; }
+figcaption b, .caption b { color: var(--ink); font-weight: 600; }
+@media (min-width: 1000px) {
+  figure.wide { margin-left: -6rem; margin-right: -6rem; }
+  figure.wide figcaption { padding: 0 6rem; }
+}
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0.5rem 0 0.25rem; }
+table { border-collapse: collapse; font-family: var(--sans); font-size: 0.8rem; line-height: 1.35; width: 100%; font-variant-numeric: tabular-nums; }
+table.wide { min-width: 44rem; }
+th { text-align: left; font-weight: 600; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: bottom; }
+td { border-bottom: 1px solid var(--rule); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: top; }
+th.num, td.num { text-align: right; white-space: nowrap; }
+td.best { text-decoration: underline; text-decoration-color: #aaa; text-underline-offset: 2px; }
+tr.total td { border-top: 1.5px solid var(--ink); font-weight: 600; }
+.tablebox { margin: 2rem 0 2.25rem; }
+.tablebox .caption { margin: 0 0 0.6rem; }
+ol.refs { font-size: 0.9rem; padding-left: 1.6rem; }
+ol.refs li { margin-bottom: 0.45rem; }
+.note { font-family: var(--sans); font-size: 0.85rem; background: var(--soft); border-radius: 6px; padding: 0.9rem 1rem; margin: 1.5rem 0; color: var(--ink2); }
+footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border-top: 1px solid var(--rule); margin-top: 3rem; padding-top: 1rem; }
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  main { padding: 1.75rem 1.1rem 4rem; }
+  h1 { font-size: 1.6rem; }
+  table { font-size: 0.76rem; min-width: 34rem; }
+  figure .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figure .scroll img { min-width: 600px; }
+}
+@media print {
+  @page { size: A4; margin: 17mm 16mm 18mm; }
+  body { font-size: 10.2pt; line-height: 1.45; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 19pt; }
+  h2 { font-size: 11.5pt; margin-top: 18pt; break-after: avoid; }
+  h3 { font-size: 10pt; break-after: avoid; }
+  figure, .tablebox { break-inside: avoid; margin: 12pt 0 14pt; }
+  .tablebox.split { break-inside: auto; }
+  tr { break-inside: avoid; }
+  figure.wide { margin-left: 0; margin-right: 0; }
+  figure.wide figcaption { padding: 0; }
+  figcaption, .caption { font-size: 8pt; }
+  table { font-size: 7.6pt; }
+  table.wide { min-width: 0; font-size: 6.8pt; }
+  .table-wrap { overflow: visible; }
+  .links { display: none; }
+  a { color: inherit; text-decoration: none; }
+  .appendix { break-before: page; }
+}
+.note { font-family: var(--sans); font-size: 0.86rem; line-height: 1.55; background: var(--soft); border-left: 3px solid var(--blue); padding: 0.8rem 1rem; margin: 1.75rem 0; }
+</style>
+<body>
+<main>
+
+<div class="kicker">Benchmark report · December 2026</div>
+<h1>LLM-free memory retrieval for coding agents: a benchmark of qenlo-memory</h1>
+<div class="byline">a3ro-dev · qenlo-memory project</div>
+<div class="byline">Measured 11 and 12 December 2026 · Version 1</div>
+<div class="links">
+  <a href="qenlo-memory-benchmark-paper.pdf">PDF</a>
+  <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research/src">Scripts</a>
+  <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/research/data/results.jsonl">Raw results</a>
+  <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/paper">Paper source</a>
+  <a href="../">qenlo-memory website</a>
+</div>
+
+<section class="abstract">
+<h2>Abstract</h2>
+<p>qenlo-memory gives coding agents one local memory that they share. When an agent asks it something, it has to find the few stored notes that hold the answer among thousands that do not, and it does this without calling a language model. We measure that retrieval step on its own, on two public long-conversation benchmarks: LongMemEval-S with 470 questions and LoCoMo with 1,536. We compare the ranker that qenlo-memory ships against the published numbers of four other memory systems that also retrieve without a language model.</p>
+<p>Across seven numbers that can be compared, qenlo-memory is ahead on two by about 1.7 points, level on four and behind on one by 0.76 points. Its leads come on the metrics that ask for every session holding part of an answer. Its weakest questions are those whose answer is spread over several sessions and those about time, where it still misses about one in seven. The comparison is loose, because the other systems used different embedding models and some used an earlier release of LongMemEval-S.</p>
+</section>
+
+<p class="note">qenlo-memory and Qenlo are separate products. Qenlo is an embedded vector database. qenlo-memory is built on top of it, through Qenlo's Python SDK, and adds a command-line tool, an MCP server and hooks for coding agents. This paper measures how well qenlo-memory finds the right memories. Qenlo's own speed benchmark is <a href="https://a3ro-dev.github.io/qenlo/paper/">a separate paper</a>.</p>
+
+<h2><span class="num">1</span>Introduction</h2>
+<p>A coding agent that remembers earlier sessions has to look things up. Most memory benchmarks score that lookup through a language model: the model reads what was retrieved, writes an answer, and a second model judges the answer. That score mixes three things, the retrieval, the reader and the judge, and it changes from run to run. When the question is whether the memory returned the right material, it is simpler to score the retrieval directly. The scores are then deterministic, cheap to rerun and comparable across systems that use different language models or none.</p>
+<p>LongMemEval <a href="#r1">[1]</a> and LoCoMo <a href="#r2">[2]</a> both mark which sessions of a long conversation contain the evidence for each question, which makes a retrieval-only score possible. Several open-source memory projects have published such scores. We set out to answer three questions:</p>
+<ol>
+<li><b>Q1.</b> How does qenlo-memory's shipped ranker compare with the published LLM-free numbers?</li>
+<li><b>Q2.</b> Which parts of the ranker account for its score?</li>
+<li><b>Q3.</b> Which kinds of question does it still get wrong?</li>
+</ol>
+<p>The author of qenlo-memory ran these experiments. The numbers for other systems are taken from their own reports and were not rerun here.</p>
+
+<figure class="wide">
+<div class="scroll"><img src="figures/fig1-gaps.svg" alt="Dot plot of qenlo-memory's score minus each published system's score on seven metrics. qenlo-memory is about 1.7 points ahead of alirng/recall on R_all@5 and R_all@10, within half a point of the best on four metrics, and 0.76 points behind alirng/recall on LoCoMo hit@5."></div>
+<figcaption><b>Figure 1.</b> qenlo-memory's score minus each published system's score, in points, for every metric where a published number exists. Dots right of the line are metrics where qenlo-memory scores higher. The shaded band is ±0.5 points, which we treat as a tie; on LongMemEval-S that is about two questions.</figcaption>
+</figure>
+
+<h2><span class="num">2</span>Benchmark design</h2>
+<h3>2.1 Datasets</h3>
+<p><b>LongMemEval-S</b> <a href="#r1">[1]</a> gives each question a chat history of many sessions, a few of which contain the answer. We use the cleaned release and keep the 470 questions that have an answer, leaving out the abstention questions. The questions are labelled with six types, from facts the user stated in one session to questions that need several sessions or reasoning about time.</p>
+<p><b>LoCoMo</b> <a href="#r2">[2]</a> has 10 very long conversations between two people, each running over many sessions. We use the 1,536 questions in categories 1 to 4, which have evidence sessions marked.</p>
+
+<h3>2.2 Task and metrics</h3>
+<p>Every turn of every session is stored as one memory. For each question the system ranks turns, and each session is scored by its best turn. We then score the ranked list of sessions.</p>
+<p>For LongMemEval-S, R_any@5 is the share of questions with at least one evidence session in the top 5, and R_all@k the share with every evidence session in the top k. For LoCoMo, hit@k is the share with at least one evidence session in the top k, and recall@5 the average share of evidence sessions found in the top 5. NDCG@10 <a href="#r5">[5]</a> rewards evidence near the top of the list. All scores are percentages. R_all is the strictest, because a question whose answer spans three sessions only counts when all three come back.</p>
+
+<h3>2.3 The shipped ranker</h3>
+<p>qenlo-memory's <code>Store.recall</code> combines three channels. A vector channel takes the 64 turns closest to the question by cosine similarity. A lexical channel takes the 64 best BM25 <a href="#r3">[3]</a> matches. A time channel adds up to 20 turns from the time window the question points to, when it points to one. Vector and time scores are min-max scaled, BM25 scores are divided by the best one, and the three are summed with weights of one half, one half and one quarter. In the code this ranker is <code>recall_prod</code>.</p>
+<p>Embeddings are computed on the CPU with ONNX Runtime from three open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M and bge-base-en-v1.5 with 110M. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo. Both are shown with every embedder in Tables 1 and 2.</p>
+
+<h3>2.4 What we compare against</h3>
+<p>We compare with every published LLM-free retrieval number we found for these two benchmarks: mnemoteca, alirng/recall, dig and MemPalace. Each reports its own setup. They use different embedders, mnemoteca a newer model than any used here, and most report on the original LongMemEval-S file. Treat gaps under a point as noise from these differences, and read the comparison as a rough placement.</p>
+
+<h3>2.5 Machine and runs</h3>
+<p>All runs used one machine: a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Retrieval scores do not depend on the machine. Each score is one run, and a rerun gives the same number.</p>
+
+<h2><span class="num">3</span>Results</h2>
+<h3>3.1 Q1: compared with published systems</h3>
+<p>On LongMemEval-S, qenlo-memory with bge-small scores 92.34 on R_all@5 and 97.23 on R_all@10. The best published numbers there are alirng/recall's 90.6 and 95.5, so qenlo-memory is ahead by 1.74 and 1.73 points. On R_any@5 it scores 98.94 against mnemoteca's 99.2, a gap of about one question in 470. On NDCG@10 it scores 94.81 against mnemoteca's 94.9.</p>
+<div class="tablebox">
+<div class="caption"><b>Table 1.</b> LongMemEval-S, cleaned release, 470 questions. Session-level retrieval, percentages, higher is better. A dash means the system did not report that metric.</div>
+<!--TABLE:lme-->
+</div>
+<p>On LoCoMo, qenlo-memory with bge-base scores 91.34 on hit@5. dig reports 91.3 and alirng/recall 92.1, so qenlo-memory ties dig and is 0.76 points behind alirng/recall. On recall@5 and NDCG@10 it is level with dig.</p>
+<div class="tablebox">
+<div class="caption"><b>Table 2.</b> LoCoMo, categories 1 to 4, 1,536 questions. Session-level retrieval, percentages, higher is better.</div>
+<!--TABLE:locomo-->
+</div>
+<div class="tablebox">
+<div class="caption"><b>Table 3.</b> Each metric against the best published number. A gap of less than half a point either way is read as a tie.</div>
+<!--TABLE:gaps-->
+</div>
+<p>Two rows in each table are variants that the store does not ship. <code>time_interp_64</code> scales BM25 differently and reaches 99.15 R_any@5 and 95.04 NDCG@10 on LongMemEval-S, which would be ahead of mnemoteca. We report the shipped ranker as the result, because that is what a user gets.</p>
+
+<h3>3.2 Q2: which parts matter</h3>
+<p>Figure 2 adds the ranker's parts one at a time, with the smallest embedder so that every step was measured. On LoCoMo, vectors alone find an evidence session in the top 5 for 71.9% of questions. Adding BM25 through rank fusion <a href="#r8">[8]</a> raises that to 84.0. Switching to weighted score fusion and adding the time channel raises it to 88.4, and the shipped settings, with the store's BM25 scaling and 64 candidates per channel, to 89.3. Many LoCoMo questions refer to when something happened, which is where the time channel helps.</p>
+<p>On LongMemEval-S the steps are smaller and not all in one direction. BM25 adds 2.1 points of R_all@5, the switch to score fusion with the time channel gives back 0.4, and the shipped settings end 2.3 points above vectors alone. A larger embedder helps on LoCoMo: hit@5 goes from 89.26 with MiniLM to 90.56 with bge-small and 91.34 with bge-base.</p>
+<figure>
+<div class="scroll"><img src="figures/fig2-ablation.svg" alt="Two bar charts. LongMemEval-S R_all@5: vectors only 87.2, plus BM25 89.4, plus time channel 88.9, shipped 89.6. LoCoMo hit@5: vectors only 71.9, plus BM25 84.0, plus time channel 88.4, shipped 89.3."></div>
+<figcaption><b>Figure 2.</b> Scores as parts of the ranker are added, all with all-MiniLM-L6-v2 embeddings. The blue bar is the ranker the store ships. The axes start above zero so that the differences are visible.</figcaption>
+</figure>
+
+<h3>3.3 Q3: where it fails</h3>
+<p>On LongMemEval-S, qenlo-memory returns every evidence session in the top 5 for all questions of four of the six types. The misses are in two types: multi-session questions at 86.8 and temporal-reasoning questions at 84.3. Both need more than one session, or a session picked by its date, and both are where the remaining gains lie. On LoCoMo, category 3 is the weakest at 75.0, against 89 to 94 for the others.</p>
+<figure>
+<div class="scroll"><img src="figures/fig3-by-type.svg" alt="Two bar charts. LongMemEval-S R_all@5 by question type: four types at 100, temporal reasoning 84.3, multi-session 86.8. LoCoMo hit@5 by category: category 1 89.4, category 2 90.3, category 3 75.0, category 4 94.2."></div>
+<figcaption><b>Figure 3.</b> The shipped ranker's scores broken down by LongMemEval-S question type (bge-small) and LoCoMo category (bge-base). Orange marks the types and categories with clear misses.</figcaption>
+</figure>
+
+<h2><span class="num">4</span>Findings</h2>
+<ol>
+<li>Without a language model, qenlo-memory's shipped ranker is level with or ahead of the published LLM-free numbers on six of seven metrics, and 0.76 points behind on LoCoMo hit@5.</li>
+<li>Its leads, about 1.7 points, are on R_all@5 and R_all@10 on LongMemEval-S, the metrics that require every evidence session.</li>
+<li>How the channels are combined matters more than the embedder. On LoCoMo the full ranker adds 17.3 points of hit@5 over vectors alone, while going from the smallest to the largest embedder adds 2.1.</li>
+<li>The open problems are multi-session and temporal questions on LongMemEval-S and category 3 on LoCoMo.</li>
+</ol>
+
+<h2><span class="num">5</span>Limitations</h2>
+<ul>
+<li>The ranker's settings were chosen on the same questions they are scored on. There is no held-out split, so the scores may be slightly optimistic.</li>
+<li>We used the cleaned LongMemEval-S release. Most published numbers used the original file, which has 500 questions including 30 abstention questions.</li>
+<li>The other systems used other embedders, and we did not rerun them. A better embedder could move any of them by a point or more.</li>
+<li>These are retrieval scores. They say nothing directly about how well an agent answers once it has the retrieved text.</li>
+<li>Memories in qenlo-memory are not grouped into sessions. The benchmark groups turns by session only to score them.</li>
+</ul>
+
+<h2><span class="num">6</span>Reproducing these results</h2>
+<p><code>research/src/run_lme_local.py &lt;ranker&gt;</code> and <code>research/src/run_locomo_local.py &lt;ranker&gt;</code> run each benchmark with ONNX Runtime on the CPU. Set <code>MODELS_DIR</code> to a folder with the three embedders (each with <code>tokenizer.json</code> and <code>onnx/model.onnx</code>), choose one with <code>EMB_MODEL</code>, and put the Qenlo Python SDK on <code>PYTHONPATH</code>. The datasets go in <code>research/data/raw/</code>. Every run appends a row to <code>research/data/results.jsonl</code>, and <code>python3 paper/build.py</code> rebuilds this paper's figures and tables from that file.</p>
+
+<h2>References</h2>
+<ol class="refs">
+<li id="r1">D. Wu, H. Wang, W. Yu, Y. Zhang, K.-W. Chang and D. Yu. LongMemEval: benchmarking chat assistants on long-term interactive memory. <i>ICLR</i>, 2025. arXiv:2410.10813.</li>
+<li id="r2">A. Maharana, D.-H. Lee, S. Tulyakov, M. Bansal, F. Barbieri and Y. Fang. Evaluating very long-term conversational memory of LLM agents. <i>ACL</i>, 2024. arXiv:2402.17753.</li>
+<li id="r3">S. Robertson and H. Zaragoza. The probabilistic relevance framework: BM25 and beyond. <i>Foundations and Trends in Information Retrieval</i> 3(4), 2009.</li>
+<li id="r4">N. Thakur, N. Reimers, A. Rücklé, A. Srivastava and I. Gurevych. BEIR: a heterogeneous benchmark for zero-shot evaluation of information retrieval models. <i>NeurIPS Datasets and Benchmarks Track</i>, 2021.</li>
+<li id="r5">K. Järvelin and J. Kekäläinen. Cumulated gain-based evaluation of IR techniques. <i>ACM Transactions on Information Systems</i> 20(4), 2002.</li>
+<li id="r6">S. Xiao, Z. Liu, P. Zhang and N. Muennighoff. C-Pack: packed resources for general Chinese embeddings. <i>SIGIR</i>, 2024. arXiv:2309.07597.</li>
+<li id="r7">W. Wang, F. Wei, L. Dong, H. Bao, N. Yang and M. Zhou. MiniLM: deep self-attention distillation for task-agnostic compression of pre-trained transformers. <i>NeurIPS</i>, 2020.</li>
+<li id="r8">G. V. Cormack, C. L. A. Clarke and S. Büttcher. Reciprocal rank fusion outperforms Condorcet and individual rank learning methods. <i>SIGIR</i>, 2009.</li>
+</ol>
+
+<footer>Figures use a colour-blind-safe palette, and every chart's numbers also appear in a table or in the text. Text set in Source Serif 4 and Inter. The code is under the Apache 2.0 license.</footer>
+
+</main>
+</body>
+</html>

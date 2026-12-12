@@ -1,6 +1,6 @@
 # qenlo-memory
 
-**[a3ro-dev.github.io/qenlo-memory](https://a3ro-dev.github.io/qenlo-memory/)**, the whole thing explained with live 3D, by Akshat Singh Kushwaha ([a3ro-dev](https://github.com/a3ro-dev)).
+**[a3ro-dev.github.io/qenlo-memory](https://a3ro-dev.github.io/qenlo-memory/)**, the whole thing explained with live 3D, by Akshat Singh Kushwaha ([a3ro-dev](https://github.com/a3ro-dev)). the retrieval benchmark is written up as a [short paper](https://a3ro-dev.github.io/qenlo-memory/paper/) ([pdf](https://a3ro-dev.github.io/qenlo-memory/paper/qenlo-memory-benchmark-paper.pdf)).
 
 ![one memory, every agent: agent names in ascii streaming into one shaded sphere](docs/img/one-memory.png)
 
@@ -8,7 +8,7 @@ i use claude code, codex, cursor, antigravity, gemini cli and copilot. each one 
 
 qenlo-memory is one local memory that all of them share. it's a CLI your agents run from their shell, one brain folder they all link to, and hooks. an MCP server is still there for agents without a shell. every agent can read everything, and every memory records which agent wrote it, so `recall` might hand claude code a fix that codex found yesterday, labeled `by codex`.
 
-it runs on [qenlo](https://github.com/a3ro-dev/qenlo), the embedded vector database i'm building, through its python sdk (`qenlo==0.1.0b2`). building a real product on it was also a way to find out where it hurts.
+qenlo-memory and [qenlo](https://github.com/a3ro-dev/qenlo) are two separate projects. qenlo is the core: an embedded vector database i'm building, in rust. qenlo-memory is a product built on top of it, through its python sdk (`qenlo==0.1.0b2`), and it has its own releases and its own benchmark. building a real product on qenlo was also a way to find out where it hurts.
 
 ## install
 
@@ -200,7 +200,7 @@ i ran both retrieval benchmarks again on a 4-core xeon with no gpu, with embeddi
 
 on LongMemEval-S (the cleaned release, 470 questions) with bge-small-en-v1.5, the shipped ranker gets 92.34 R_all@5 and 97.23 R_all@10. that's ahead of every published llm-free number i found; alirng/recall has 90.6 and 95.5. it's behind mnemoteca on R_any@5 (98.94 vs 99.2, about one question) and on NDCG@10 (94.81 vs 94.9). on LoCoMo with bge-base-en-v1.5 it ties dig and is 0.76 points behind alirng/recall on hit@5 (91.34 vs 92.1). counting a gap under half a point as a tie, it leads on two of the seven numbers by about 1.7 points, ties on four and trails on one.
 
-the other projects used their own embedders and mostly the original LongMemEval file, the ranker was tuned on the same questions it's scored on, and these runs used bge models where the store defaults to arctic-33m through ollama. `research/RESULTS-2026-12-12.md` has every row and the commands to rerun them, and `research/src/charts_2026_12_12.py` draws the chart.
+the other projects used their own embedders and mostly the original LongMemEval file, the ranker was tuned on the same questions it's scored on, and these runs used bge models where the store defaults to arctic-33m through ollama. `research/RESULTS-2026-12-12.md` has every row and the commands to rerun them, and `research/src/charts_2026_12_12.py` draws the chart. the [benchmark paper](https://a3ro-dev.github.io/qenlo-memory/paper/) has the same numbers with the ablation, the misses by question type and the limits; its source and figure script are in `paper/`.
 
 ### against the llm-free field (0.4)
 
@@ -286,7 +286,7 @@ qenlo was alpha when this started, and this project ran into three of its edges.
 
 ## the site
 
-`site/` is the launch site, a Vite + Solid page whose dithered art (the 3D memory sphere, the charts, the consoles) is drawn live by [dither-ui](https://github.com/drvova/dither-ui) (MIT, by Sasha Fortel), copied into `site/src/dither-kit` with its license. `cd site && npm ci && npm run dev` runs it; pushing to main deploys it to GitHub Pages.
+`site/` is the launch site, a Vite + Solid page whose dithered art (the 3D memory sphere, the charts, the consoles) is drawn live by [dither-ui](https://github.com/drvova/dither-ui) (MIT, by Sasha Fortel), copied into `site/src/dither-kit` with its license. `cd site && npm ci && npm run dev` runs it; pushing to main deploys it to GitHub Pages. the benchmark paper's built page, figures and pdf sit in `site/public/paper/`, and `python3 paper/build.py` regenerates the page and figures from `research/data/results.jsonl`.
 
 ## license
 
