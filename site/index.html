@@ -289,18 +289,18 @@ $ qenlo-memory recall "daemon port"
 
   <div class="chart-block">
     <h3>exact search on one cpu, first in 36 of 36 (dec 2026)</h3>
-    <p>a 4-core xeon with avx-512 and no gpu, two datasets (NYTimes and GloVe), six filters from none down to one user's recent rows, and three ways of running queries. qenlo was the fastest exact top-10 search of everything tested in every one of the 36 setups: FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy. every result matched an FP64 reference. the chart is how many times faster than the next engine, per filter, from qenlo's slower run.</p>
+    <p>a 4-core xeon with avx-512 and no gpu, two datasets (NYTimes and GloVe), six filters from none down to one user inside a time window, and three ways of running queries. qenlo was the fastest exact top-10 search of everything tested in every one of the 36 setups: FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy. every result matched an FP64 reference. the chart is how many times faster than the next engine, per filter, from qenlo's slower run.</p>
     <div class="chart short" data-island="chart-qenlo">
       <table class="fallback">
         <caption>qenlo's lead over the fastest other engine, times faster</caption>
         <thead><tr><th scope="col">filter</th><th scope="col">median lead</th><th scope="col">smallest lead</th></tr></thead>
         <tbody>
-          <tr><th scope="row">no filter</th><td>5.5</td><td>2.5</td></tr>
-          <tr><th scope="row">last 50% by time</th><td>8.8</td><td>3.8</td></tr>
-          <tr><th scope="row">last 10% by time</th><td>4.3</td><td>3.0</td></tr>
-          <tr><th scope="row">last 1% by time</th><td>4.2</td><td>2.3</td></tr>
+          <tr><th scope="row">no filter</th><td>5.5</td><td>2.4</td></tr>
+          <tr><th scope="row">50% time window</th><td>8.8</td><td>3.9</td></tr>
+          <tr><th scope="row">10% time window</th><td>4.3</td><td>3.0</td></tr>
+          <tr><th scope="row">1% time window</th><td>4.2</td><td>2.3</td></tr>
           <tr><th scope="row">one user</th><td>3.8</td><td>2.7</td></tr>
-          <tr><th scope="row">one user, half their history</th><td>4.2</td><td>1.9</td></tr>
+          <tr><th scope="row">one user, 50% window</th><td>4.2</td><td>1.9</td></tr>
         </tbody>
       </table>
     </div>

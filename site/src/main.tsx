@@ -317,12 +317,12 @@ island("chart-qa", () => {
 island("chart-qenlo", () => {
   // times faster than the fastest other engine, per filter, over the 6 setups each
   const rows = [
-    { f: "none", median: 5.5, smallest: 2.5 },
-    { f: "50% by time", median: 8.8, smallest: 3.8 },
-    { f: "10% by time", median: 4.3, smallest: 3.0 },
-    { f: "1% by time", median: 4.2, smallest: 2.3 },
+    { f: "none", median: 5.5, smallest: 2.4 },
+    { f: "50% window", median: 8.8, smallest: 3.9 },
+    { f: "10% window", median: 4.3, smallest: 3.0 },
+    { f: "1% window", median: 4.2, smallest: 2.3 },
     { f: "one user", median: 3.8, smallest: 2.7 },
-    { f: "user, half history", median: 4.2, smallest: 1.9 },
+    { f: "user, 50% window", median: 4.2, smallest: 1.9 },
   ]
   const config = {
     median: { label: "median lead, x", color: YELLOW },

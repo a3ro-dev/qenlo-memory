@@ -47,12 +47,18 @@ MODELS = {"all-minilm-l6-v2": "all-MiniLM-L6-v2 (22M)", "bge-small-en-v1.5": "bg
 TIE = 0.5  # a gap smaller than this many points counts as a tie
 
 
+EXPECTED_N = {"lme-all-470": 470, "locomo-sessions-c1-4": 1536}  # questions in a complete run
+
+
 def load():
     rows = {}
     for line in open(ROOT / "research/data/results.jsonl"):
         d = json.loads(line)
-        if "suite" in d:
-            rows[(d["suite"], d["ranker"], d["model"])] = d  # later rows replace earlier ones
+        if "suite" not in d:
+            continue
+        if d.get("n", 0) < EXPECTED_N.get(d["suite"], 0):
+            continue  # a partial run must not replace a complete one
+        rows[(d["suite"], d["ranker"], d["model"])] = d  # later rows replace earlier ones
     return rows
 
 
@@ -105,6 +111,8 @@ def fig_gap():
     ys = list(range(len(CMP)))[::-1]
     ax.axvspan(-TIE, TIE, color="#f1f1ef", zorder=0)
     ax.axvline(0, color=INK, linewidth=1)
+    gaps = [c["ours"] - v for c in CMP for _, v in c["others"]]
+    lo, hi = min(-1.2, min(gaps) - 0.3), max(2.6, max(gaps) + 0.3)
     seen = set()
     for y, c in zip(ys, CMP):
         for s, v in c["others"]:
@@ -114,10 +122,10 @@ def fig_gap():
             seen.add(s)
         g = c["gap"]
         word = "ahead" if g >= TIE else "behind" if g <= -TIE else "level"
-        ax.text(2.75, y, (f"ahead of the best by {abs(g):.2f}" if word == "ahead" else f"behind the best by {abs(g):.2f}") if word != "level" else f"level with the best ({g:+.2f})",
+        ax.text(hi + 0.15, y, (f"ahead of the best by {abs(g):.2f}" if word == "ahead" else f"behind the best by {abs(g):.2f}") if word != "level" else f"level with the best ({g:+.2f})",
                 va="center", fontsize=7.6, color=INK2)
     ax.set_yticks(ys, labels)
-    ax.set_xlim(-1.2, 2.6)
+    ax.set_xlim(lo, hi)
     ax.set_ylim(-0.7, len(CMP) - 0.3)
     ax.set_xlabel("qenlo-memory minus the published number, in points (right means qenlo-memory is higher)")
     ax.grid(axis="y", visible=False)
@@ -236,7 +244,7 @@ def main():
     fig_gap()
     fig_ablation()
     fig_types()
-    src = (ROOT / "paper/paper.src.html").read_text() if (ROOT / "paper/paper.src.html").exists() else ""
+    src = (ROOT / "paper/paper.src.html").read_text()  # the template is required
     for key, fn in (("lme", table_lme), ("locomo", table_locomo), ("gaps", table_gaps)):
         src = src.replace(f"<!--TABLE:{key}-->", fn())
     (OUT / "index.html").write_text(src)
