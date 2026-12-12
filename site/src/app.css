@@ -123,6 +123,8 @@ p { margin: 0 0 1em; max-width: 62ch; text-wrap: pretty; }
 .ver { font: 500 13px/1 var(--font-mono); color: var(--bone-2); margin-bottom: 18px; }
 .hero h1 { margin-bottom: 26px; }
 .facts { font: 400 13px/1.6 var(--font-mono); color: var(--bone-2); margin-top: 16px; }
+.built-on { font-size: 15px; line-height: 1.6; color: var(--bone-2); margin-top: 10px; }
+.built-on a { color: var(--bone); }
 .hero-art { position: relative; aspect-ratio: 1; width: 100%; max-width: 540px; justify-self: center; }
 .hero-art .world { position: absolute; inset: 0; }
 .caption, figcaption { font: 400 13px/1.5 var(--font-mono); color: var(--bone-2); margin-top: 10px; }
@@ -225,7 +227,8 @@ table.gaps td b { display: inline-block; min-width: 64px; text-align: center; pa
 table.gaps tr.ahead b { background: var(--yellow); color: var(--field-deep); }
 table.gaps tr.tie b { background: var(--raised); color: var(--bone); }
 table.gaps tr.behind b { background: var(--pink); color: var(--field-deep); }
-@media (max-width: 620px) { table.gaps { font-size: 13px; } table.gaps td span { display: block; margin-left: 0; } }
+@media (max-width: 620px) { table.gaps { font-size: 12px; } table.gaps th, table.gaps td { padding-right: 8px; } table.gaps td span { display: block; margin-left: 0; } table.gaps td b { min-width: 0; padding: 2px 5px; } }
+@media (max-width: 620px) { .chart-block > table.fallback { display: block; max-width: 100%; overflow-x: auto; font-size: 12px; } .chart-block > table.fallback th, .chart-block > table.fallback td { padding-right: 8px; } }
 
 /* plates between sections: a strip of the print */
 .plate { height: clamp(90px, 14vw, 180px); max-width: var(--page); margin: 0 auto; }
