@@ -182,7 +182,7 @@ $ qenlo-memory recall "daemon port"
 
   <div class="chart-block">
     <h3>retrieval on cpu, no llm anywhere (dec 2026)</h3>
-    <p>both retrieval benchmarks again, on a 4-core xeon with no gpu, with embeddings from open models through onnx runtime and the same fusion <code>Store.recall</code> ships. they score retrieval only: did the sessions that hold the answer come back near the top? against the best published llm-free number on each metric, it leads on two, ties on four (a gap under half a point) and trails on one.</p>
+    <p>both retrieval benchmarks again, on a 4-vcpu xeon with no gpu, with embeddings from open models through onnx runtime and the same fusion <code>Store.recall</code> ships. they score retrieval only: did the sessions that hold the answer come back near the top? against the best published llm-free number on each metric, it leads on two, ties on four (a gap under half a point) and trails on one.</p>
     <table class="gaps">
       <caption>qenlo-memory against the best published llm-free number on each metric</caption>
       <thead><tr><th scope="col">benchmark and metric</th><th scope="col">qenlo-memory</th><th scope="col">best published</th><th scope="col">gap</th></tr></thead>
@@ -203,7 +203,7 @@ $ qenlo-memory recall "daemon port"
 
   <div class="chart-block">
     <h3>against EdgeMem and MemGAS, with the default embedder (0.4)</h3>
-    <p>LongMemEval-S, 470 questions, every turn indexed, no llm anywhere. this is the 0.4 ranker with snowflake-arctic-embed:33m from ollama, and the MemGAS numbers are as EdgeMem's paper reports them. R is the strict reading: every gold session in the top k.</p>
+    <p>LongMemEval-S, 470 questions, every turn indexed, no llm anywhere. this is the 0.4 ranker with snowflake-arctic-embed:33m from ollama, measured in november on a laptop, and the MemGAS numbers are as EdgeMem's paper reports them. R is the strict reading: every gold session in the top k.</p>
     <div class="chart" data-island="chart-edgemem">
       <table class="fallback">
         <caption>LongMemEval-S retrieval</caption>
@@ -290,7 +290,7 @@ $ qenlo-memory recall "daemon port"
 
   <div class="chart-block">
     <h3>exact search on one cpu, first in 36 of 36 (dec 2026)</h3>
-    <p>a 4-core xeon with avx-512 and no gpu, two datasets (NYTimes and GloVe), six filters from none down to one user inside a time window, and three ways of running queries. qenlo was the fastest exact top-10 search of everything tested in every one of the 36 setups: FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy. every result matched an FP64 reference. the chart is how many times faster than the next engine, per filter, from qenlo's slower run.</p>
+    <p>a 4-vcpu xeon with avx-512 and no gpu, two datasets (NYTimes and GloVe), six filters from none down to one user inside a time window, and three ways of running queries. qenlo was the fastest exact top-10 search of everything tested in every one of the 36 setups: FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy. every result matched an FP64 reference. the chart is how many times faster than the next engine, per filter, from qenlo's slower run.</p>
     <div class="chart short" data-island="chart-qenlo">
       <table class="fallback">
         <caption>qenlo's lead over the fastest other engine, times faster</caption>

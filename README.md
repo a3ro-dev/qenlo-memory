@@ -194,7 +194,7 @@ most of a recall is the embedding call to ollama. the vector search is exact, no
 
 ### retrieval on cpu, no llm anywhere (dec 2026)
 
-i ran both retrieval benchmarks again on a 4-core xeon with no gpu, with embeddings from open models through onnx runtime on the cpu and the same fusion `Store.recall` ships (`recall_prod`). they score retrieval only: did the sessions that hold the answer come back near the top? there's no answer generation and no llm judge.
+i ran both retrieval benchmarks again on a 4-vcpu xeon with no gpu, with embeddings from open models through onnx runtime on the cpu and the same fusion `Store.recall` ships (`recall_prod`). they score retrieval only: did the sessions that hold the answer come back near the top? there's no answer generation and no llm judge.
 
 ![qenlo-memory against the best published llm-free number on each metric](docs/img/llm-free-retrieval.png)
 

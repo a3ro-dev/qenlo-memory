@@ -102,7 +102,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class="kicker">Benchmark report · December 2026</div>
 <h1>LLM-free memory retrieval for coding agents: a benchmark of qenlo-memory</h1>
 <div class="byline">a3ro-dev · qenlo-memory project</div>
-<div class="byline">Measured 11 and 12 December 2026 · Version 1</div>
+<div class="byline">Measured 11 and 12 December 2026, with one older row noted in Section 2.5 · Version 1</div>
 <div class="links">
   <a href="qenlo-memory-benchmark-paper.pdf">PDF</a>
   <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research/src">Scripts</a>
@@ -113,7 +113,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <section class="abstract">
 <h2>Abstract</h2>
-<p>qenlo-memory gives coding agents one local memory that they share. When an agent asks it something, it has to find the few stored notes that hold the answer among thousands that do not, and it does this without calling a language model. We measure that retrieval step on its own, on two public long-conversation benchmarks: LongMemEval-S with 470 questions and LoCoMo with 1,536. We compare the ranker that qenlo-memory ships against the published numbers of four other memory systems that also retrieve without a language model.</p>
+<p>qenlo-memory gives coding agents one local memory that they share. When an agent asks it something, it has to find the few stored notes that hold the answer among thousands that do not, and it does this without calling a language model. We measure that retrieval step on its own, on two public long-conversation benchmarks: LongMemEval-S with 470 questions and LoCoMo with 1,536. We compare the ranker that qenlo-memory ships against the published numbers of six other memory systems that also retrieve without a language model.</p>
 <p>Across seven numbers that can be compared, qenlo-memory is ahead on two by about 1.7 points, level on four and behind on one by 0.76 points. Its leads come on the metrics that ask for every session holding part of an answer. Its weakest questions are those whose answer is spread over several sessions and those about time, where it still misses 13 to 16 percent of questions. The comparison is loose, because the other systems used different embedding models and some used an earlier release of LongMemEval-S.</p>
 </section>
 
@@ -145,13 +145,13 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <h3>2.3 The shipped ranker</h3>
 <p>qenlo-memory's <code>Store.recall</code> combines three channels. A vector channel takes the 64 turns closest to the question by cosine similarity. A lexical channel takes the 64 best BM25 <a href="#r3">[3]</a> matches. A time channel adds up to 20 turns from the time window the question points to, when it points to one. Vector and time scores are min-max scaled. BM25 scores are divided by the best one when the best is above one and left as they are otherwise, so a question with only weak word matches gets a small lexical score. The three are summed with weights of one half, one half and one quarter. In the code this ranker is <code>recall_prod</code>.</p>
-<p>Embeddings are computed on the CPU with ONNX Runtime from four open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M, bge-base-en-v1.5 with 110M and snowflake-arctic-embed-s with 33M. The last is the store's default embedder, the same weights that ollama serves as snowflake-arctic-embed:33m. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo, the setups we measured first. Tables 1 and 2 show the other embedders, the default included.</p>
+<p>Embeddings are computed on the CPU with ONNX Runtime from four open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M, bge-base-en-v1.5 with 110M and snowflake-arctic-embed-s with 33M. The last is the store's default embedder, the same weights that ollama serves as snowflake-arctic-embed:33m. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo. Tables 1 and 2 show the other embedders, the default included.</p>
 
 <h3>2.4 What we compare against</h3>
 <p>We compare with every published LLM-free retrieval number we found for these two benchmarks: mnemoteca, alirng/recall, dig, MemPalace and EdgeMem, plus MemGAS as EdgeMem reports it. Each reports its own setup. They use different embedders, mnemoteca a newer model than any used here, and most report on the original LongMemEval-S file. Treat gaps under a point as noise from these differences, and read the comparison as a rough placement.</p>
 
 <h3>2.5 Machine and runs</h3>
-<p>All runs used one machine: a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Retrieval scores do not depend on the machine. Each score is one run, and a rerun gives the same number.</p>
+<p>All runs used one machine: a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Retrieval scores do not depend on the machine. One row is older: the LongMemEval-S run of the 0.4 ranker with the default embedder in Table 1 was measured on 15 November 2026 on a laptop with an RTX 4050, with embeddings from ollama. Each score is one run, and a rerun gives the same number.</p>
 
 <h2><span class="num">3</span>Results</h2>
 <h3>3.1 Q1: compared with published systems</h3>
