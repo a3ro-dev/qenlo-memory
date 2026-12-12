@@ -269,3 +269,57 @@ def episode_boost(idx, q, qv, lam=0.5, top_sessions=3):
     t = {d: turn.get(d, 0) / hi for d in cand}
     rho = {d: max(t[d], lam * t[d] + (1 - lam) * sess.get(_session(idx, d), 0)) for d in cand}
     return sorted(rho, key=rho.get, reverse=True)
+
+
+# --- H5: session-level evidence. a session that matches the query in several turns is more likely to hold
+# the answer than one with a single lucky turn, which matters most when every gold session has to be found.
+def _lexical(pairs):
+    """bm25 scaling exactly as qenlo_memory.store._lexical: over the best score, damped when that score is
+    below 1 (fts5 floors the idf of very common words near 1e-6)."""
+    hi = max((s for _, s in pairs), default=0)
+    return {i: s / hi * min(1.0, hi) for i, s in pairs} if hi > 0 else {}
+
+
+def _turn_scores64(idx, q, qv, k=64, lex=_norm):
+    """_turn_scores with a k-candidate pool per channel. lex=_lexical gives Store.recall's fusion."""
+    d, l = _norm(idx.dense(qv, k=k)), lex(idx.lexical(q.text, k=k))
+    w = time_window(q.text, q.when)
+    t = _norm(idx.dense(qv, k=20, lo=w[0], hi=w[1])) if w else {}
+    return {i: 0.5 * d.get(i, 0) + 0.5 * l.get(i, 0) + 0.25 * t.get(i, 0) for i in d.keys() | l.keys() | t.keys()}
+
+
+def _sess_agg(lam, depth=3):
+    def f(idx, q, qv):
+        s = _turn_scores64(idx, q, qv)
+        best, per = {}, {}
+        for i, v in sorted(s.items(), key=lambda x: -x[1]):
+            for u in idx.h.unit[i]:
+                u = u.split(":")[0]  # LoCoMo units are turns ("D3:5"); group them by session ("D3")
+                per.setdefault(u, []).append(v)
+                best.setdefault(u, i)
+        agg = {u: v[0] + lam * sum(v[1:depth]) for u, v in per.items()}
+        return [best[u] for u in sorted(agg, key=agg.get, reverse=True)]
+    return f
+
+
+sess_agg_10 = _sess_agg(0.1)
+sess_agg_25 = _sess_agg(0.25)
+
+
+def time_interp_64(idx, q, qv):
+    """time_interp with a 64-candidate pool per channel (qenlo's k limit) instead of 50. bm25 is min-max scaled,
+    which is not what Store.recall does: recall_prod below is the shipped fusion."""
+    s = _turn_scores64(idx, q, qv)
+    return sorted(s, key=s.get, reverse=True)
+
+
+def recall_prod(idx, q, qv):
+    """Store.recall's fusion: 64-candidate pools, min-max dense, store._lexical bm25, 20-row time-window channel."""
+    s = _turn_scores64(idx, q, qv, lex=_lexical)
+    return sorted(s, key=s.get, reverse=True)
+
+
+def recall_prod_50(idx, q, qv):
+    """recall_prod with the 50-candidate pool Store.recall used before the 64 change: the control for it."""
+    s = _turn_scores64(idx, q, qv, k=50, lex=_lexical)
+    return sorted(s, key=s.get, reverse=True)
