@@ -32,6 +32,8 @@ PUBLISHED = {
         "alirng/recall": {"R_any@5": 98.7, "R_all@5": 90.6, "R_all@10": 95.5, "NDCG@10": 94.2},
         "dig": {"R_any@5": 98.0, "NDCG@10": 92.1},
         "MemPalace": {"R_any@5": 96.6},
+        "EdgeMem": {"R_all@10": 93.83, "NDCG@10": 92.80},
+        "MemGAS": {"R_all@10": 94.47, "NDCG@10": 89.96},
     },
     "locomo": {
         "alirng/recall": {"hit@5": 92.1},
@@ -39,11 +41,13 @@ PUBLISHED = {
     },
 }
 EMBEDDER = {"mnemoteca": "jina-v5-nano", "alirng/recall": "nomic-embed-text", "dig": "MiniLM / nomic-embed-text",
-            "MemPalace": "MiniLM"}
-SYSCOLOR = {"mnemoteca": ORANGE, "alirng/recall": AQUA, "dig": YELLOW, "MemPalace": MAGENTA}
+            "MemPalace": "MiniLM", "EdgeMem": "none (BM25)", "MemGAS": "as reported by EdgeMem"}
+SYSCOLOR = {"mnemoteca": ORANGE, "alirng/recall": AQUA, "dig": YELLOW, "MemPalace": MAGENTA, "EdgeMem": GREEN, "MemGAS": INK2}
 SUITE = {"lme": "lme-all-470", "locomo": "locomo-sessions-c1-4"}
 MODELS = {"all-minilm-l6-v2": "all-MiniLM-L6-v2 (22M)", "bge-small-en-v1.5": "bge-small-en-v1.5 (33M)",
-          "bge-base-en-v1.5": "bge-base-en-v1.5 (110M)"}
+          "bge-base-en-v1.5": "bge-base-en-v1.5 (110M)",
+          "snowflake-arctic-embed-s": "snowflake-arctic-embed-s (33M, the default)",
+          "snowflake-arctic-embed:33m": "snowflake-arctic-embed:33m (the default, via ollama)"}
 TIE = 0.5  # a gap smaller than this many points counts as a tie
 
 
@@ -198,6 +202,7 @@ def table_lme():
     rows = []
     for ranker, model, name in (("recall_prod", "bge-small-en-v1.5", "<b>qenlo-memory, shipped</b>"),
                                 ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
+                                ("time_interp", "snowflake-arctic-embed:33m", "qenlo-memory, 0.4 ranker"),
                                 ("time_interp_64", "bge-small-en-v1.5", "qenlo-memory, benchmark-only variant"),
                                 ("dense", "bge-small-en-v1.5", "qenlo-memory, vectors only")):
         d = row("lme", ranker, model)
@@ -211,6 +216,7 @@ def table_locomo():
     head = ["System", "Embedder", "hit@5", "recall@5", "hit@10", "NDCG@10"]
     rows = []
     for ranker, model, name in (("recall_prod", "bge-base-en-v1.5", "<b>qenlo-memory, shipped</b>"),
+                                ("recall_prod", "snowflake-arctic-embed-s", "qenlo-memory, shipped"),
                                 ("recall_prod", "bge-small-en-v1.5", "qenlo-memory, shipped"),
                                 ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
                                 ("time_interp_64", "bge-base-en-v1.5", "qenlo-memory, benchmark-only variant")):
