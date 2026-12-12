@@ -111,7 +111,7 @@ remembered #41</code></pre>
   <div class="split">
     <div>
       <h2 id="recall-title">recall looks three ways at once</h2>
-      <p>a 22m or 33m embedding model is small enough to run anywhere, and small enough to blur exactly the things agents remember: names, ports, versions, paths. so recall adds three scores.</p>
+      <p>a 22m or 33m embedding model is small enough to run on a laptop cpu, and small enough to blur exactly the things agents remember: names, ports, versions, paths. so recall adds three scores.</p>
       <dl class="channels">
         <div><dt>meaning</dt><dd>the query's embedding against every current memory, exact search in qenlo, no approximate index.</dd></div>
         <div><dt>words</dt><dd>bm25 over sqlite's fts5, which ships with python. it only counts as far as its best hit is real evidence.</dd></div>
