@@ -52,7 +52,7 @@ EXPECTED_N = {"lme-all-470": 470, "locomo-sessions-c1-4": 1536}  # questions in 
 
 def load():
     rows = {}
-    for line in open(ROOT / "research/data/results.jsonl"):
+    for line in open(ROOT / "research/data/results.jsonl", encoding="utf-8"):
         d = json.loads(line)
         if "suite" not in d:
             continue
@@ -244,10 +244,10 @@ def main():
     fig_gap()
     fig_ablation()
     fig_types()
-    src = (ROOT / "paper/paper.src.html").read_text()  # the template is required
+    src = (ROOT / "paper/paper.src.html").read_text(encoding="utf-8")  # the template is required
     for key, fn in (("lme", table_lme), ("locomo", table_locomo), ("gaps", table_gaps)):
         src = src.replace(f"<!--TABLE:{key}-->", fn())
-    (OUT / "index.html").write_text(src)
+    (OUT / "index.html").write_text(src, encoding="utf-8")
     ahead = sum(c["gap"] >= TIE for c in CMP)
     behind = sum(c["gap"] <= -TIE for c in CMP)
     print({"comparisons": len(CMP), "ahead": ahead, "tie": len(CMP) - ahead - behind, "behind": behind})
