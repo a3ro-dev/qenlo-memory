@@ -18,6 +18,8 @@ SPECS = {s.name: s for s in [
     Spec("all-minilm-l6-v2", f"{M}/all-MiniLM-L6-v2", 384, pool="mean", maxlen=256),
     Spec("bge-small-en-v1.5", f"{M}/bge-small-en-v1.5", 384, BGE_Q),
     Spec("bge-base-en-v1.5", f"{M}/bge-base-en-v1.5", 768, BGE_Q),
+    # The same weights as the shipped default, ollama's snowflake-arctic-embed:33m, run through ONNX.
+    Spec("snowflake-arctic-embed-s", f"{M}/snowflake-arctic-embed-s", 384, BGE_Q),
 ]}
 CACHE = Path(os.environ.get("EMB_CACHE", str(HERE.parent / "data" / "embcache.sqlite")))
 

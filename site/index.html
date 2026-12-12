@@ -176,7 +176,7 @@ $ qenlo-memory recall "daemon port"
 <section class="band" id="numbers" aria-labelledby="numbers-title">
   <div class="sec-head">
     <h2 id="numbers-title">the numbers, losses included</h2>
-    <p>everything here reproduces from <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research">research/</a> in the repo, including the ideas that made things worse. the dec 2026 run comes first. 0.5 doesn't change recall ranking, so the 0.4 numbers below it still hold.</p>
+    <p>everything here reproduces from <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research">research/</a> in the repo, including the ideas that made things worse. the dec 2026 run comes first. the older numbers further down come from 0.4, whose ranker used a 50-turn pool and scaled bm25 differently, and each one says so.</p>
     <p>that run is written up as a short <a href="/qenlo-memory/paper/">benchmark paper</a>, with the ablation, the per-type misses and the limits (<a href="/qenlo-memory/paper/qenlo-memory-benchmark-paper.pdf">pdf</a>).</p>
   </div>
 
@@ -197,18 +197,19 @@ $ qenlo-memory recall "daemon port"
       </tbody>
     </table>
     <p>LongMemEval-S is the cleaned release, 470 questions, with bge-small-en-v1.5. LoCoMo is categories 1 to 4, 1,536 questions, with bge-base-en-v1.5. hit@10 on LoCoMo is 97.07, with no published number to set it against.</p>
-    <p class="loss">where it trails: alirng/recall is 0.76 points ahead on LoCoMo hit@5, and mnemoteca is a hair ahead on two LongMemEval-S columns (99.2 against 98.94 on R_any@5 is about one question). the other projects used their own embedders and mostly the original LongMemEval file, and this ranker was tuned on the same questions it's scored on, with no held-out split. so it's a strong result, not a crown. <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/research/RESULTS-2026-12-12.md">every row and the commands to rerun them</a>.</p>
+    <p>those are two different embedders. the store's default is snowflake-arctic-embed-s, and with it the same ranker gets 91.80 hit@5, 85.77 recall@5 and 80.38 NDCG@10 on LoCoMo: level on the first two and 1.48 points ahead on the last. longmemeval-s hasn't been rerun with the default embedder and this ranker. the 0.4 run with it is in the next chart, and it trails alirng/recall and mnemoteca by 0.6 to 1.1 points on R_all@5, R_all@10 and NDCG@10. with bge-small on both benchmarks the count is two ahead, three level and two behind.</p>
+    <p class="loss">where it trails: alirng/recall is 0.76 points ahead on LoCoMo hit@5, and mnemoteca is a hair ahead on two LongMemEval-S columns (99.2 against 98.94 on R_any@5 is about one question). the other projects used their own embedders and mostly the original LongMemEval file, and this ranker was tuned on the same questions it's scored on, with no held-out split. so read it as level with the best published numbers, with a lead of about 1.7 points where every evidence session has to come back. <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/research/RESULTS-2026-12-12.md">every row and the commands to rerun them</a>.</p>
   </div>
 
   <div class="chart-block">
-    <h3>against EdgeMem, the strongest published llm-free memory</h3>
-    <p>LongMemEval-S, 470 questions, every turn indexed, no llm anywhere. R is the strict reading: every gold session in the top k.</p>
+    <h3>against EdgeMem and MemGAS, with the default embedder (0.4)</h3>
+    <p>LongMemEval-S, 470 questions, every turn indexed, no llm anywhere. this is the 0.4 ranker with snowflake-arctic-embed:33m from ollama, and the MemGAS numbers are as EdgeMem's paper reports them. R is the strict reading: every gold session in the top k.</p>
     <div class="chart" data-island="chart-edgemem">
       <table class="fallback">
         <caption>LongMemEval-S retrieval</caption>
         <thead><tr><th scope="col"></th><th scope="col">R@3</th><th scope="col">NDCG@3</th><th scope="col">R@10</th><th scope="col">NDCG@10</th></tr></thead>
         <tbody>
-          <tr><th scope="row">qenlo-memory 0.4</th><td>82.77</td><td>91.44</td><td>94.89</td><td>93.81</td></tr>
+          <tr><th scope="row">qenlo-memory 0.4, default embedder</th><td>82.77</td><td>91.44</td><td>94.89</td><td>93.81</td></tr>
           <tr><th scope="row">EdgeMem</th><td>81.49</td><td>90.49</td><td>93.83</td><td>92.80</td></tr>
           <tr><th scope="row">MemGAS</th><td>78.51</td><td>86.83</td><td>94.47</td><td>89.96</td></tr>
         </tbody>
@@ -252,7 +253,7 @@ $ qenlo-memory recall "daemon port"
     <div>
       <h3>answer accuracy, all 500 questions</h3>
       <p class="big"><span data-count="71.6">71.6</span>%</p>
-      <p>judged with LongMemEval's own prompts. the memory stays llm-free, the llm is only the benchmark's reader and judge (nemotron on nvidia's free api). multi-session questions are the weak spot, and the readout is the next thing i'm fixing. EdgeMem reports 60.0 with a different reader, so it's not a like-for-like comparison.</p>
+      <p>judged with LongMemEval's own prompts. the memory stays llm-free, the llm is only the benchmark's reader and judge (nemotron on nvidia's free api). multi-session questions are the weak spot. on a 195-question subset, a plain readout of the top 10 turns scored 79.5% against 71.3% for the readout used here, so the readout is the next thing i'm fixing. EdgeMem reports 60.0 with a different reader, so it's not a like-for-like comparison.</p>
     </div>
     <div class="chart radar" data-island="chart-qa">
       <table class="fallback">
@@ -305,7 +306,7 @@ $ qenlo-memory recall "daemon port"
       </table>
     </div>
     <p>across all 36 the smallest lead is 1.9x and the median 4.3x. the <a href="https://a3ro-dev.github.io/qenlo/paper/">qenlo benchmark paper</a> has every number behind that, and every case where qenlo is slower.</p>
-    <p class="loss">where it loses: FAISS loads data faster (0.15 s against 0.6 s on NYTimes), the int8 codes qenlo keeps cost about 6 bytes per dimension per row against 4, and through the python sdk the lead drops to about 1.3x on the smallest filter. approximate engines like FAISS HNSW answer faster when missing a few results is fine, and there's no arm or gpu result in this run.</p>
+    <p class="loss">where it loses: FAISS loads data faster (0.15 s against 0.6 s on NYTimes), the vectors take about 6 bytes per dimension against 4 for plain fp32 (worked out from the storage layout, not measured), and through the python sdk the smallest lead is 1.35x. approximate engines like FAISS HNSW answer faster when missing a few results is fine. there's no arm result in this run, and an earlier gpu prototype was slower than FAISS on the gpu.</p>
   </div>
 
   <div class="taught">

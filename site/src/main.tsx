@@ -33,6 +33,7 @@ const YELLOW = "#ffe800"
 const PINK = "#ff48b0"
 if (new URLSearchParams(location.search).has("og")) document.documentElement.classList.add("og")
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+const phone = matchMedia("(max-width: 620px)").matches
 
 /** Mount a Solid island into every [data-island=name], keeping the static fallback for no-JS and screen readers. */
 function island(name: string, view: (el: HTMLElement) => JSX.Element) {
@@ -307,7 +308,7 @@ island("chart-qa", () => {
   ]
   return (
     <div class="h-80">
-      <RadarChart data={rows} config={{ v: { label: "accuracy %", color: YELLOW } }} nameKey="axis">
+      <RadarChart data={rows} config={{ v: { label: "accuracy %", color: YELLOW } }} nameKey="axis" margins={phone ? { left: 88, right: 88 } : undefined}>
         <Radar dataKey="v" />
       </RadarChart>
     </div>
@@ -324,19 +325,20 @@ island("chart-qenlo", () => {
     { f: "one user", median: 3.8, smallest: 2.7 },
     { f: "user, 50% window", median: 4.2, smallest: 1.9 },
   ]
+  const SHORT = ["none", "50%", "10%", "1%", "user", "user+50%"]
   const config = {
-    median: { label: "median lead, x", color: YELLOW },
-    smallest: { label: "smallest lead, x", color: "#8c98d8" },
+    median: { label: phone ? "median" : "median lead, x", color: YELLOW },
+    smallest: { label: phone ? "smallest" : "smallest lead, x", color: "#8c98d8" },
   }
   return (
     <div class="h-72">
       <BarChart data={rows} config={config} bloom="low">
         <Grid horizontal />
-        <XAxis dataKey="f" />
+        <XAxis dataKey="f" tickFormatter={phone ? (_v, i) => SHORT[i] : undefined} />
         <YAxis tickCount={4} />
         <Bar dataKey="median" />
         <Bar dataKey="smallest" variant="hatched" />
-        <Legend align="right" />
+        <Legend align={phone ? "left" : "right"} />
         <Tooltip labelKey="f" />
       </BarChart>
     </div>
