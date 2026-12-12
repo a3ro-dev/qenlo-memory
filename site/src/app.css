@@ -215,6 +215,17 @@ table.fallback { border-collapse: collapse; font: 400 14px/1.5 var(--font-mono);
 table.fallback th, table.fallback td { text-align: left; padding: 6px 14px 6px 0; }
 table.fallback caption { text-align: left; color: var(--bone-2); margin-bottom: 6px; }
 .loss { border-left: 4px solid var(--pink); padding-left: 14px; }
+table.gaps { border-collapse: collapse; width: 100%; max-width: 860px; margin: 24px 0 8px; font: 400 15px/1.4 var(--font-mono); }
+table.gaps caption { text-align: left; color: var(--bone-2); font-size: 13px; margin-bottom: 8px; }
+table.gaps th, table.gaps td { text-align: left; padding: 11px 14px 11px 0; border-bottom: 1px solid var(--border); }
+table.gaps thead th { color: var(--bone-2); font-size: 12px; font-weight: 400; }
+table.gaps tbody th { font-weight: 400; }
+table.gaps td span { color: var(--bone-2); font-size: 12px; margin-left: 6px; }
+table.gaps td b { display: inline-block; min-width: 64px; text-align: center; padding: 3px 8px; border-radius: 4px; font-weight: 500; }
+table.gaps tr.ahead b { background: var(--yellow); color: var(--field-deep); }
+table.gaps tr.tie b { background: var(--raised); color: var(--bone); }
+table.gaps tr.behind b { background: var(--pink); color: var(--field-deep); }
+@media (max-width: 620px) { table.gaps { font-size: 13px; } table.gaps td span { display: block; margin-left: 0; } }
 
 /* plates between sections: a strip of the print */
 .plate { height: clamp(90px, 14vw, 180px); max-width: var(--page); margin: 0 auto; }
