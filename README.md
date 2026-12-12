@@ -198,7 +198,7 @@ i ran both retrieval benchmarks again on a 4-core xeon with no gpu, with embeddi
 
 ![qenlo-memory against the best published llm-free number on each metric](docs/img/llm-free-retrieval.png)
 
-on LongMemEval-S (the cleaned release, 470 questions) with bge-small-en-v1.5, the shipped ranker gets 92.34 R_all@5 and 97.23 R_all@10. that's ahead of every published llm-free number i found; alirng/recall has 90.6 and 95.5. it's behind mnemoteca on R_any@5 (98.94 vs 99.2, about one question) and on NDCG@10 (94.81 vs 94.9). on LoCoMo with bge-base-en-v1.5 it ties dig and is 0.76 points behind alirng/recall on hit@5 (91.34 vs 92.1). so it leads on two of the seven numbers, ties on two and trails on three.
+on LongMemEval-S (the cleaned release, 470 questions) with bge-small-en-v1.5, the shipped ranker gets 92.34 R_all@5 and 97.23 R_all@10. that's ahead of every published llm-free number i found; alirng/recall has 90.6 and 95.5. it's behind mnemoteca on R_any@5 (98.94 vs 99.2, about one question) and on NDCG@10 (94.81 vs 94.9). on LoCoMo with bge-base-en-v1.5 it ties dig and is 0.76 points behind alirng/recall on hit@5 (91.34 vs 92.1). counting a gap under half a point as a tie, it leads on two of the seven numbers by about 1.7 points, ties on four and trails on one.
 
 the other projects used their own embedders and mostly the original LongMemEval file, the ranker was tuned on the same questions it's scored on, and these runs used bge models where the store defaults to arctic-33m through ollama. `research/RESULTS-2026-12-12.md` has every row and the commands to rerun them, and `research/src/charts_2026_12_12.py` draws the chart.
 

@@ -280,10 +280,11 @@ def _lexical(pairs):
     return {i: s / hi * min(1.0, hi) for i, s in pairs} if hi > 0 else {}
 
 
-def _turn_scores64(idx, q, qv, k=64, lex=_norm):
-    """_turn_scores with a k-candidate pool per channel. lex=_lexical gives Store.recall's fusion."""
+def _turn_scores64(idx, q, qv, k=64, lex=_norm, tw=None):
+    """_turn_scores with a k-candidate pool per channel. lex=_lexical and tw=_store_time_window give Store.recall's
+    fusion; the default tw is this file's research time_window."""
     d, l = _norm(idx.dense(qv, k=k)), lex(idx.lexical(q.text, k=k))
-    w = time_window(q.text, q.when)
+    w = (tw or time_window)(q.text, q.when)
     t = _norm(idx.dense(qv, k=20, lo=w[0], hi=w[1])) if w else {}
     return {i: 0.5 * d.get(i, 0) + 0.5 * l.get(i, 0) + 0.25 * t.get(i, 0) for i in d.keys() | l.keys() | t.keys()}
 
@@ -313,13 +314,21 @@ def time_interp_64(idx, q, qv):
     return sorted(s, key=s.get, reverse=True)
 
 
+def _store_time_window(text, now_ms):
+    """Store.recall's own time parser (word-bounded "today", unlike time_window above). On LongMemEval-S and LoCoMo
+    the two return the same window for every question, so earlier recall_prod numbers are unchanged."""
+    from qenlo_memory.store import time_window as store_time_window
+
+    return store_time_window(text, now_ms)
+
+
 def recall_prod(idx, q, qv):
     """Store.recall's fusion: 64-candidate pools, min-max dense, store._lexical bm25, 20-row time-window channel."""
-    s = _turn_scores64(idx, q, qv, lex=_lexical)
+    s = _turn_scores64(idx, q, qv, lex=_lexical, tw=_store_time_window)
     return sorted(s, key=s.get, reverse=True)
 
 
 def recall_prod_50(idx, q, qv):
     """recall_prod with the 50-candidate pool Store.recall used before the 64 change: the control for it."""
-    s = _turn_scores64(idx, q, qv, k=50, lex=_lexical)
+    s = _turn_scores64(idx, q, qv, k=50, lex=_lexical, tw=_store_time_window)
     return sorted(s, key=s.get, reverse=True)

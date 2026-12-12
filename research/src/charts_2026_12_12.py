@@ -18,7 +18,8 @@ DOC = ROOT / "research/RESULTS-2026-12-12.md"
 OUT = ROOT / "docs/img/llm-free-retrieval.png"
 INK, INK2, GRID = "#191919", "#666666", "#e5e5e5"
 
-AHEAD, BEHIND = "#257de0", "#f47230"
+AHEAD, TIE, BEHIND = "#257de0", "#9c9c9c", "#f47230"
+TIE_POINTS = 0.5  # gaps smaller than this are drawn as ties
 
 LME = {  # LongMemEval-S cleaned, 470 questions; qenlo-memory with bge-small-en-v1.5
     "R_any@5": {"qenlo-memory (shipped ranker)": 98.94, "mnemoteca (published)": 99.2,
@@ -61,7 +62,8 @@ def main():
     fig, ax = plt.subplots(figsize=(10, 4.6), dpi=150)
     for y, (label, ours, best, name) in enumerate(data):
         gap = ours - best
-        ax.barh(y, gap, height=0.55, color=AHEAD if gap >= 0 else BEHIND)
+        colour = TIE if abs(gap) < TIE_POINTS else AHEAD if gap > 0 else BEHIND
+        ax.barh(y, gap, height=0.55, color=colour)
         side = 1 if gap >= 0 else -1
         ax.annotate(f"{gap:+.2f}  ({ours:.2f} vs {name} {best:g})", (gap, y), xytext=(6 * side, 0),
                     textcoords="offset points", va="center", ha="left" if gap >= 0 else "right",
@@ -77,14 +79,15 @@ def main():
     ax.tick_params(colors=INK2, labelsize=9, left=False)
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=AHEAD, label="qenlo-memory ahead"),
-               plt.Rectangle((0, 0), 1, 1, color=BEHIND, label="qenlo-memory behind")]
+    handles = [plt.Rectangle((0, 0), 1, 1, color=AHEAD, label="ahead by half a point or more"),
+               plt.Rectangle((0, 0), 1, 1, color=TIE, label="within half a point (a tie)"),
+               plt.Rectangle((0, 0), 1, 1, color=BEHIND, label="behind by half a point or more")]
     ax.legend(handles=handles, frameon=False, fontsize=9, loc="lower right")
     fig.suptitle("Retrieval with no LLM anywhere: qenlo-memory against the best published number per metric",
                  color=INK, fontsize=11.5, x=0.01, ha="left")
     fig.text(0.01, 0.01, "Shipped ranker, CPU embeddings: bge-small-en-v1.5 on LongMemEval-S (cleaned, 470 questions), "
              "bge-base-en-v1.5 on LoCoMo (1,536 questions).\nPublished numbers use their own embedders and, "
-             "on LongMemEval-S, mostly the original file, so treat gaps under half a point as ties.",
+             "on LongMemEval-S, mostly the original file, so gaps under half a point are drawn grey, as ties.",
              fontsize=7.5, color=INK2)
     fig.tight_layout(rect=(0, 0.07, 1, 0.94))
     fig.savefig(OUT)
