@@ -1,0 +1,37 @@
+# fly.io: one small machine with a 1 GB volume, about $4 a month (docs/deploy.md has the sums).
+#
+# from the repo root, with your own app name in place of my-memory:
+#   fly apps create my-memory
+#   fly volumes create qenlo_data --size 1 --region bom --app my-memory
+#   fly secrets set QENLO_MEMORY_TOKEN=$(openssl rand -hex 32) --app my-memory
+#   fly deploy . --config deploy/fly.toml --dockerfile Dockerfile --app my-memory --ha=false
+#
+# keep it at one machine: each memory store is locked by one process, so two machines can't share a volume.
+app = "qenlo-memory"
+primary_region = "bom"
+
+[env]
+  PORT = "8080"
+
+[mounts]
+  source = "qenlo_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # stopping when idle saves money but the first request after a stop waits a few seconds for the start
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
