@@ -297,9 +297,12 @@ def main(argv: list[str] | None = None) -> None:
     rv = sub.add_parser("review", help="groups of memories that are probably about the same thing")
     rv.add_argument("--project", default="")
     sub.add_parser("export", help="every memory as json lines, superseded ones too")
-    im = sub.add_parser("import", help="add memories from json lines (ours, or mem0's export): text/memory, kind, project")
+    im = sub.add_parser("import", help="add memories from an export: json or json lines (ours, mem0, zep, letta), "
+                        "or markdown and text with one memory per line. FILE - reads stdin")
     im.add_argument("file")
     im.add_argument("--agent", default="import")
+    im.add_argument("--to", metavar="URL", help="a deployed qenlo-memory-server instead of this machine, like https://you.fly.dev/mcp")
+    im.add_argument("--key", help="the server's key (default: QENLO_MEMORY_KEY)")
     sub.add_parser("stats")
     sub.add_parser("stop", help="stop the daemon")
     m = sub.add_parser("models", help="embedding models; `models use <name>` switches and re-embeds")
@@ -354,10 +357,24 @@ def main(argv: list[str] | None = None) -> None:
         for m in call("export"):
             print(json.dumps(m, ensure_ascii=False))
     elif a.cmd == "import":
-        with open(a.file, encoding="utf-8") as f:
-            items = [json.loads(x) for x in f if x.strip()]
-        current = [m for m in items if not m.get("superseded_by")]  # history doesn't survive an import, only what's true now
-        r = call("remember_many", items=current, agent=a.agent)
+        from .importers import read, send
+
+        raw = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8")
+        try:
+            items = [m if "agent" in m else {**m, "agent": a.agent} for m in read(raw)]
+        except ValueError as e:
+            raise SystemExit(f"can't read {a.file}: {e}") from None
+        if not items:
+            raise SystemExit(f"found no memories in {a.file}. docs/deploy.md lists the formats import reads")
+        if a.to:
+            try:
+                r = send(a.to, a.key or os.environ.get("QENLO_MEMORY_KEY", ""), items)
+            except Exception as e:  # a refused key, a wrong url, a server that went away mid-import
+                while getattr(e, "exceptions", None):  # the MCP client wraps the cause in task group errors
+                    e = e.exceptions[0]
+                raise SystemExit(f"import to {a.to} failed: {e}. running it again is safe: duplicates are skipped") from None
+        else:
+            r = call("remember_many", items=items, agent=a.agent)
         print(f"imported {r['added']} memories, skipped {r['skipped']} already there")
     elif a.cmd == "confirm":
         print(f"confirmed #{call('confirm', id=a.id, expect=a.expect)['id']}")

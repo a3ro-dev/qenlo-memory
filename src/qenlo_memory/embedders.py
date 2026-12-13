@@ -5,8 +5,10 @@ GPU and no ollama, and running one beside the server doubles the memory bill. so
 
 - onnx:   a small open model run in-process on the CPU with onnx runtime. no network, no per-call cost.
           the docker image bakes bge-small-en-v1.5 in, the model behind the dec 2026 LongMemEval-S numbers.
-- openai: any OpenAI-compatible /v1/embeddings endpoint (openai, voyage, mistral, together, deepinfra,
-          a self-hosted TEI or vLLM, ollama's own /v1). costs per token, needs no RAM for a model.
+- openai: any OpenAI-compatible /v1/embeddings endpoint (openai, together, deepinfra, a self-hosted TEI or vLLM,
+          ollama's own /v1). costs per token, needs no RAM for a model.
+- voyage, jina, mistral, cohere, gemini: the same, with that provider's url, default model, key variable and
+          request fields filled in (PROVIDERS), so switching provider is one setting.
 - ollama: the local daemon's embedder, for a server that does run next to ollama.
 
 every embedder has the interface Store uses: .model (written to vectors.model; a different name makes the store
@@ -22,7 +24,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BGE_QUERY = "Represent this sentence for searching relevant passages: "
@@ -115,23 +117,55 @@ class OnnxEmbedder:
         return v.astype(np.float32).tolist()
 
 
+@dataclass(frozen=True)
+class Provider:
+    url: str
+    model: str  # the default, used when QENLO_MEMORY_EMBED_MODEL is unset
+    keys: tuple  # env variables that may hold the api key, first one set wins
+    dim_field: str = "dimensions"  # the request field that shortens vectors, "" if the api has none
+    query_fields: dict = field(default_factory=dict)  # extra request fields when embedding a search query
+    doc_fields: dict = field(default_factory=dict)  # and when embedding stored text
+
+
+# OpenAI-shaped /embeddings apis, checked against each provider's docs in dec 2026. the query/doc fields tell
+# asymmetric models which side they embed, the way bge's query prefix does for the onnx models.
+PROVIDERS = {
+    "openai": Provider("https://api.openai.com/v1", "text-embedding-3-small", ("OPENAI_API_KEY",)),
+    "voyage": Provider("https://api.voyageai.com/v1", "voyage-4-lite", ("VOYAGE_API_KEY",), "output_dimension",
+                       {"input_type": "query"}, {"input_type": "document"}),
+    "jina": Provider("https://api.jina.ai/v1", "jina-embeddings-v3", ("JINA_API_KEY",), "dimensions",
+                     {"task": "retrieval.query"}, {"task": "retrieval.passage"}),
+    "mistral": Provider("https://api.mistral.ai/v1", "mistral-embed", ("MISTRAL_API_KEY",), "output_dimension"),
+    # cohere's compatibility api takes no dimensions and no input_type
+    "cohere": Provider("https://api.cohere.ai/compatibility/v1", "embed-v4.0", ("COHERE_API_KEY", "CO_API_KEY"), ""),
+    # gemini's compatibility api documents no dimensions field
+    "gemini": Provider("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-embedding-001",
+                       ("GEMINI_API_KEY", "GOOGLE_API_KEY"), ""),
+}
+
+
 class OpenAIEmbedder:
     """POST {base}/embeddings in the OpenAI shape. dim is probed once at start, so any model works."""
 
     device = "remote api"
 
-    def __init__(self, base: str, model: str, key: str = "", dim: int = 0, query: str = "", doc: str = ""):
-        self.base, self.name, self.key, self.want = base.rstrip("/"), model, key, dim
+    def __init__(self, base: str, model: str, key: str = "", dim: int = 0, query: str = "", doc: str = "",
+                 provider: str = "openai"):
+        spec = PROVIDERS[provider]
+        if dim and not spec.dim_field:
+            raise ValueError(f"{provider}'s embedding api can't shorten vectors; unset QENLO_MEMORY_EMBED_DIM")
+        self.base, self.name, self.key, self.want, self.spec = base.rstrip("/"), model, key, dim, spec
         self.query, self.doc = query, doc
-        self.model = f"openai:{model}" + (f"@{dim}" if dim else "") + _doc_tag(doc, "")
+        self.model = f"{provider}:{model}" + (f"@{dim}" if dim else "") + _doc_tag(doc, "")
         self.dim = len(self(["probe"])[0])
 
     def __call__(self, texts: list[str], query: bool = False) -> list[list[float]]:
         prefix = self.query if query else self.doc
-        return [v for at in range(0, len(texts), 128) for v in self._post([prefix + t for t in texts[at:at + 128]])]
+        extra = self.spec.query_fields if query else self.spec.doc_fields
+        return [v for at in range(0, len(texts), 128) for v in self._post([prefix + t for t in texts[at:at + 128]], extra)]
 
-    def _post(self, texts: list[str]) -> list[list[float]]:
-        body = {"model": self.name, "input": texts} | ({"dimensions": self.want} if self.want else {})
+    def _post(self, texts: list[str], extra: dict) -> list[list[float]]:
+        body = {"model": self.name, "input": texts, **extra} | ({self.spec.dim_field: self.want} if self.want else {})
         headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {self.key}"} if self.key else {})
         request = urllib.request.Request(self.base + "/embeddings", json.dumps(body).encode(), headers)
         for attempt in range(4):
@@ -151,7 +185,8 @@ class OpenAIEmbedder:
 
 
 def from_env(env=os.environ):
-    """the embedder QENLO_MEMORY_EMBEDDER names: onnx (default), openai or ollama. docs/deploy.md lists every variable."""
+    """the embedder QENLO_MEMORY_EMBEDDER names: onnx (default), ollama, or an api in PROVIDERS. docs/deploy.md lists
+    every variable."""
     kind = env.get("QENLO_MEMORY_EMBEDDER", "onnx")
     query, doc = env.get("QENLO_MEMORY_QUERY_PREFIX"), env.get("QENLO_MEMORY_DOC_PREFIX")
     if kind == "onnx":
@@ -164,16 +199,16 @@ def from_env(env=os.environ):
         if not (Path(directory) / "onnx" / "model.onnx").exists():
             raise ValueError(f"no onnx model in {directory}. run: qenlo-memory-server fetch-model {spec.name} --to {Path(directory).parent}")
         return OnnxEmbedder(directory, spec, int(env.get("QENLO_MEMORY_ONNX_THREADS", "0")))
-    if kind == "openai":
-        model = env.get("QENLO_MEMORY_EMBED_MODEL", "text-embedding-3-small")
-        return OpenAIEmbedder(env.get("QENLO_MEMORY_EMBED_URL", "https://api.openai.com/v1"), model,
-                              env.get("QENLO_MEMORY_EMBED_KEY") or env.get("OPENAI_API_KEY", ""),
-                              int(env.get("QENLO_MEMORY_EMBED_DIM", "0")), query or "", doc or "")
+    if kind in PROVIDERS:
+        spec = PROVIDERS[kind]
+        key = env.get("QENLO_MEMORY_EMBED_KEY") or next((env[k] for k in spec.keys if env.get(k)), "")
+        return OpenAIEmbedder(env.get("QENLO_MEMORY_EMBED_URL", spec.url), env.get("QENLO_MEMORY_EMBED_MODEL", spec.model), key,
+                              int(env.get("QENLO_MEMORY_EMBED_DIM", "0")), query or "", doc or "", kind)
     if kind == "ollama":
         from .store import Embedder
 
         return Embedder()
-    raise ValueError("QENLO_MEMORY_EMBEDDER must be onnx, openai or ollama")
+    raise ValueError(f"QENLO_MEMORY_EMBEDDER must be onnx, ollama, {', '.join(PROVIDERS)}")
 
 
 def fetch(name: str, to: str | os.PathLike) -> Path:

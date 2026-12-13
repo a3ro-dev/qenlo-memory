@@ -110,6 +110,35 @@ def test_revoked_key_stops_working(server, capsys):
     assert r.status_code == 401
 
 
+def test_import_from_this_machine_to_the_server(server):
+    from qenlo_memory.importers import read, send
+
+    items = read("- carol imports her notes in batches\n- carol imports her notes in batches\n- the second note is about kayaks")
+    key = server["keys"].add("carol")
+    assert send(server["url"], key, items, batch=2) == {"added": 2, "skipped": 1}
+    assert send(server["url"].rstrip("/") + "/", key, items) == {"added": 0, "skipped": 3}  # a rerun adds nothing
+    assert "kayaks" in tool(server["url"], "recall", {"query": "kayaks"}, key)
+    assert "kayaks" not in tool(server["url"], "recall", {"query": "kayaks"}, server["alice"])
+    assert "at most 500" in tool(server["url"], "import_memories", {"items": [{"text": "x"}] * 501}, key)
+
+
+def test_import_command_sends_a_file(server, tmp_path, capsys):
+    from qenlo_memory.cli import main as cli
+
+    key = server["keys"].add("dave")
+    notes = tmp_path / "notes.md"
+    notes.write_text("# dave\n- dave's boat is called Wren\n", encoding="utf-8")
+    cli(["import", str(notes), "--to", server["url"], "--key", key])
+    assert "imported 1 memories" in capsys.readouterr().out
+    assert "Wren" in tool(server["url"], "recall", {"query": "boat name"}, key)
+    empty = tmp_path / "empty.json"
+    empty.write_text('[{"title": "a chat, not a memory"}]', encoding="utf-8")
+    with pytest.raises(SystemExit, match="found no memories"):
+        cli(["import", str(empty), "--to", server["url"], "--key", key])
+    with pytest.raises(SystemExit, match="failed: the server refused the key. running it again is safe"):
+        cli(["import", str(notes), "--to", server["url"], "--key", "wrong"])
+
+
 def test_bad_tenant_names_are_refused(tmp_path):
     with pytest.raises(ValueError):
         KeyRing(tmp_path / "keys.json").add("../etc")

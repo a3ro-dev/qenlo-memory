@@ -35,6 +35,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 TENANT = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+IMPORT_BATCH = 500  # memories per import_memories call: one call embeds them all, so this bounds how long it takes
 # the caller of the current request, set by the auth middleware and read by the tools. anyio copies context
 # into the worker thread that runs a sync tool, and the stateless transport runs each request inside the
 # request's own task, so the value set in the middleware is the one the tool sees.
@@ -239,6 +240,7 @@ def build(data: Path, embed, keys: KeyRing, url_keys: bool = False, allowed_host
     from mcp.server.transport_security import TransportSecuritySettings
 
     from .cli import OPS, client_name
+    from .importers import normalize
     from .store import Conflict
     from .tools import register
 
@@ -268,6 +270,19 @@ def build(data: Path, embed, keys: KeyRing, url_keys: bool = False, allowed_host
 
     app = MCPServer("qenlo-memory")
     register(app, call, who, "")
+
+    @app.tool()
+    def import_memories(items: list[dict]) -> str:
+        """Bulk-add memories from an export, up to 500 per call; `qenlo-memory import FILE --to URL` sends a whole
+        export this way. To save one memory, use remember instead.
+        Each item: {text, kind?, project?, key?, agent?, created?}; mem0, Zep and Letta field names work too.
+        Exact duplicates are skipped. Replies with json: {"added": n, "skipped": n}."""
+        if len(items) > IMPORT_BATCH:
+            return f"not imported: send at most {IMPORT_BATCH} items per call"
+        rows = normalize(items)
+        r = call("remember_many", items=rows, agent="import") if rows else {"added": 0, "skipped": 0}
+        return json.dumps({"added": r["added"], "skipped": r["skipped"] + len(items) - len(rows)})
+
     # dns rebinding protection only matters for a server a browser on the same machine can reach by name;
     # a public server checks the key instead. allowed_hosts turns the host check on for those who want it.
     security = TransportSecuritySettings(enable_dns_rebinding_protection=bool(allowed_hosts), allowed_hosts=allowed_hosts or [])

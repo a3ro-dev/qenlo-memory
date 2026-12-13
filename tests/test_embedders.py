@@ -28,7 +28,7 @@ def stub():
                 self.send_response(429)
                 self.end_headers()
                 return
-            dim = body.get("dimensions", 8)
+            dim = body.get("dimensions") or body.get("output_dimension") or 8
             data = [{"index": i, "embedding": [float(len(t) + j) for j in range(dim)]} for i, t in enumerate(body["input"])]
             out = json.dumps({"data": data[::-1]}).encode()  # out of order on purpose: sorting by index is our job
             self.send_response(200)
@@ -94,3 +94,23 @@ def test_a_new_doc_prefix_changes_the_model_name(stub):
     url, _ = stub
     plain, prefixed = OpenAIEmbedder(url, "m"), OpenAIEmbedder(url, "m", doc="passage: ")
     assert plain.model == "openai:m" and prefixed.model.startswith("openai:m+doc:")
+
+
+def test_provider_presets_fill_in_the_request(stub):
+    url, seen = stub
+    e = from_env({"QENLO_MEMORY_EMBEDDER": "voyage", "QENLO_MEMORY_EMBED_URL": url, "VOYAGE_API_KEY": "vk", "QENLO_MEMORY_EMBED_DIM": "4"})
+    assert e.model == "voyage:voyage-4-lite@4" and e.dim == 4
+    assert seen[-1] == {"auth": "Bearer vk", "model": "voyage-4-lite", "input": ["probe"], "input_type": "document", "output_dimension": 4}
+    e(["where is it"], query=True)
+    assert seen[-1]["input_type"] == "query"
+    j = from_env({"QENLO_MEMORY_EMBEDDER": "jina", "QENLO_MEMORY_EMBED_URL": url, "QENLO_MEMORY_EMBED_KEY": "jk"})
+    assert seen[-1]["task"] == "retrieval.passage" and seen[-1]["auth"] == "Bearer jk" and "dimensions" not in seen[-1]
+    j(["x"], query=True)
+    assert seen[-1]["task"] == "retrieval.query"
+
+
+def test_a_preset_without_a_dimension_field_refuses_one():
+    with pytest.raises(ValueError, match="can't shorten"):
+        from_env({"QENLO_MEMORY_EMBEDDER": "cohere", "QENLO_MEMORY_EMBED_DIM": "256"})
+    with pytest.raises(ValueError, match="must be onnx, ollama, openai, voyage"):
+        from_env({"QENLO_MEMORY_EMBEDDER": "nope"})

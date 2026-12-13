@@ -44,7 +44,7 @@ point `DOMAIN` in `deploy/.env` at the machine first; caddy gets the certificate
 
 **render** ($7 a month plus about $0.25 for the disk): New > Blueprint, pick your fork, Blueprint Path `deploy/render.yaml`. render's free plan has no disk and sleeps, so it can't hold memories.
 
-**railway** ($5 a month minimum on Hobby): new service from the repo (it finds the Dockerfile), add a volume mounted at `/data`, set `QENLO_MEMORY_TOKEN`.
+**railway** ($5 a month minimum on Hobby): new service from your fork; railway builds the `Dockerfile` at the repo root by itself and sets `PORT`. then, in the service: add a volume mounted at `/data`, add the variable `QENLO_MEMORY_TOKEN`, and set the health check path to `/health`. railway's `railway.toml` is deprecated and new services can't use it, so the repo ships no railway file.
 
 **without docker**
 
@@ -57,18 +57,50 @@ QENLO_MEMORY_TOKEN=... QENLO_MEMORY_ONNX_DIR=~/qenlo-models/bge-small-en-v1.5 qe
 
 ## where the embeddings come from
 
-`QENLO_MEMORY_EMBEDDER` picks one of three.
+`QENLO_MEMORY_EMBEDDER` picks where they come from.
 
 | setting | model | cost | notes |
 |---|---|---|---|
 | `onnx` (default) | bge-small-en-v1.5, 33M params, 384 dims, MIT | free | baked into the image, pinned to one commit and checked by sha256. the model behind the README's LongMemEval-S numbers |
 | `onnx` with `QENLO_MEMORY_ONNX_MODEL=snowflake-arctic-embed-s` | the same weights the local install pulls through ollama, Apache-2.0 | free | build the image with `--build-arg MODEL=snowflake-arctic-embed-s` |
-| `openai` | anything behind an OpenAI-compatible `/v1/embeddings`: OpenAI, Voyage, Mistral, Gemini's OpenAI endpoint, Together, a self-hosted TEI or vLLM | per token | `QENLO_MEMORY_EMBED_URL`, `QENLO_MEMORY_EMBED_MODEL`, `QENLO_MEMORY_EMBED_KEY` |
+| `openai` | text-embedding-3-small, or anything behind an OpenAI-compatible `/v1/embeddings` (Together, DeepInfra, a self-hosted TEI or vLLM, ollama's `/v1`) | per token | `QENLO_MEMORY_EMBED_URL`, `QENLO_MEMORY_EMBED_MODEL`, `QENLO_MEMORY_EMBED_KEY` |
+| `voyage`, `jina`, `mistral`, `cohere`, `gemini` | that provider's API, with its url and a default model filled in | per token | only the key needs setting; see the table below |
 | `ollama` | whatever the local install uses | free | for a server that runs next to ollama |
 
 a memory is a sentence or two, around 50 tokens, so APIs cost very little: at OpenAI's $0.02 per million tokens (text-embedding-3-small), 100,000 saves and searches come to about 10 cents. Voyage's voyage-4-lite is the same price with the first 200 million tokens free; Google's gemini-embedding-001 is $0.15 per million with a free tier. an API makes sense when RAM is tight (no model in memory) or you want a larger model; the built-in one is the default because it's free, private and needs no account.
 
+the presets fill in what each API needs, so a key is the only setting. the model can still be changed with `QENLO_MEMORY_EMBED_MODEL`.
+
+| preset | default model | key variable | shorter vectors (`QENLO_MEMORY_EMBED_DIM`) | tells the model query from document |
+|---|---|---|---|---|
+| `openai` | text-embedding-3-small | `OPENAI_API_KEY` | yes | no |
+| `voyage` | voyage-4-lite | `VOYAGE_API_KEY` | yes | yes (`input_type`) |
+| `jina` | jina-embeddings-v3 | `JINA_API_KEY` | yes | yes (`task`) |
+| `mistral` | mistral-embed | `MISTRAL_API_KEY` | yes | no |
+| `cohere` | embed-v4.0 | `COHERE_API_KEY` or `CO_API_KEY` | no | no (its compatibility API takes neither) |
+| `gemini` | gemini-embedding-001 | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | no | no |
+
+`QENLO_MEMORY_EMBED_KEY` works for every preset and wins over the provider's own variable.
+
 switching embedder later is safe: on the next start each store sees a different model name and re-embeds its memories from its own sqlite copy of the text.
+
+## moving memories in
+
+`qenlo-memory import` reads an export and adds what's in it. `--to` sends it to a deployed server instead of this machine, with the same key an agent uses; reruns are safe because exact duplicates are skipped.
+
+```bash
+export QENLO_MEMORY_KEY=...                                   # or pass --key
+qenlo-memory export | qenlo-memory import - --to https://my-memory.fly.dev/mcp    # this machine's memories
+qenlo-memory import mem0-export.json --to https://my-memory.fly.dev/mcp
+qenlo-memory import chatgpt-memories.txt --to https://my-memory.fly.dev/mcp
+```
+
+what it reads:
+
+- **json or json lines** (one file of either): items whose text is in `text` (qenlo-memory's own export), `memory` (mem0), `fact` (Zep), `content` or `value` (Letta's memory blocks). a list, or a dict holding the list under `results`, `memories`, `facts`, `edges`, `blocks`, `data` or `items`. the date comes from `created`, `created_at`, `valid_at` or `updated_at`. `kind`, `project` and `key` carry over when they're there; memories that a newer one replaced are left out.
+- **markdown or plain text**: one memory per line or bullet; headings, tables and code blocks are skipped, and an indented line joins the bullet above it. paste a ChatGPT or Claude memory list copied from their settings into a file, or point it at your own notes.
+
+on a server the same thing is the `import_memories` tool, up to 500 memories a call.
 
 ## storage
 
@@ -132,13 +164,13 @@ gemini mcp add --scope user --transport http --header "Authorization: Bearer KEY
 | `QENLO_MEMORY_TOKEN` | | a key for tenant `default` |
 | `QENLO_MEMORY_DATA` | `/data` | where tenants and keys live |
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | |
-| `QENLO_MEMORY_EMBEDDER` | `onnx` | `onnx`, `openai` or `ollama` |
+| `QENLO_MEMORY_EMBEDDER` | `onnx` | `onnx`, `ollama`, `openai`, `voyage`, `jina`, `mistral`, `cohere` or `gemini` |
 | `QENLO_MEMORY_ONNX_MODEL` | `bge-small-en-v1.5` | or `snowflake-arctic-embed-s` |
 | `QENLO_MEMORY_ONNX_DIR` | `/models/<model>` | |
 | `QENLO_MEMORY_ONNX_THREADS` | all cores | |
-| `QENLO_MEMORY_EMBED_URL` | `https://api.openai.com/v1` | for `openai` |
-| `QENLO_MEMORY_EMBED_MODEL` | `text-embedding-3-small` | |
-| `QENLO_MEMORY_EMBED_KEY` | `OPENAI_API_KEY` | |
+| `QENLO_MEMORY_EMBED_URL` | the preset's | for the API presets |
+| `QENLO_MEMORY_EMBED_MODEL` | the preset's | |
+| `QENLO_MEMORY_EMBED_KEY` | the preset's key variable | |
 | `QENLO_MEMORY_EMBED_DIM` | the model's own | asks the API for shorter vectors |
 | `QENLO_MEMORY_QUERY_PREFIX`, `QENLO_MEMORY_DOC_PREFIX` | the model's own | text put before searches and saved memories |
 | `QENLO_MEMORY_URL_KEYS` | off | `1` allows `/k/<key>/mcp` |

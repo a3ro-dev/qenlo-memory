@@ -27,7 +27,7 @@ jobs:
           key: onnx-${{ hashFiles('src/qenlo_memory/embedders.py') }}
       - run: uv run qenlo-memory-server fetch-model bge-small-en-v1.5 --to models
       # test_smoke needs ollama, so it stays a local test
-      - run: uv run pytest -q tests/test_server.py tests/test_embedders.py tests/test_concurrency.py
+      - run: uv run pytest -q tests/test_server.py tests/test_embedders.py tests/test_importers.py tests/test_concurrency.py
         env:
           QENLO_MEMORY_ONNX_DIR: models/bge-small-en-v1.5
 
