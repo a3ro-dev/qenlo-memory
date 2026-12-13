@@ -284,6 +284,10 @@ qenlo was alpha when this started, and this project ran into three of its edges.
 - the 100-agent numbers come from one laptop (RTX 4050, ollama embeddings) and haven't been reproduced elsewhere. `research/src/load.py` reruns them.
 - the 0.5 features don't change recall ranking, so the 0.4 benchmark numbers stand as they are. multi-session (48.9%) and temporal (62.4%) answers are still the weak spots. they're a readout problem, see `research/findings.md`.
 
+## run it as a server
+
+for agents that can't run anything on your machine (claude.ai, ChatGPT, a phone app, CI) or a team that wants one memory, `qenlo-memory-server` serves the same store and tools over HTTPS: API keys, a separate store per person, and a small CPU embedding model baked into the docker image, so it needs no ollama or GPU. it fits a 512 MB machine, about $4 a month on fly.io. [docs/deploy.md](docs/deploy.md) has the plan, the hosting options and how to connect each client.
+
 ## the site
 
 `site/` is the launch site, a Vite + Solid page whose dithered art (the 3D memory sphere, the charts, the consoles) is drawn live by [dither-ui](https://github.com/drvova/dither-ui) (MIT, by Sasha Fortel), copied into `site/src/dither-kit` with its license. `cd site && npm ci && npm run dev` runs it; pushing to main deploys it to GitHub Pages. the benchmark paper's built page, figures and pdf sit in `site/public/paper/`, and `python3 paper/build.py` regenerates the page and figures from `research/data/results.jsonl`.
