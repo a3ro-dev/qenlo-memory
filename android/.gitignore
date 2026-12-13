@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+# made by scripts/prepare_model.py
+app/src/main/assets/model/

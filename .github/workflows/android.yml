@@ -1,0 +1,72 @@
+name: android
+
+# Builds and tests the Android app in android/. Only runs when that folder (or this file) changes.
+on:
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The embedding model (bge-small-en-v1.5, made 8-bit) is built from BAAI's files, not committed.
+      # prepare_model.py checks the sha256 of everything it downloads.
+      - uses: actions/cache@v4
+        with:
+          path: android/app/src/main/assets/model
+          key: model-${{ hashFiles('android/scripts/prepare_model.py') }}
+      - name: Prepare the model
+        run: |
+          if [ ! -f app/src/main/assets/model/model.onnx ]; then
+            pip install onnxruntime==1.32.0 onnx==1.23.2 numpy
+            python scripts/prepare_model.py
+          fi
+
+      - name: Engine tests (parity with the Python store, real embeddings)
+        run: ./gradlew :engine:test --no-daemon
+        env:
+          QENLO_MODEL_DIR: ${{ github.workspace }}/android/app/src/main/assets/model
+      - name: Build the debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Screenshots of every screen
+        run: ./gradlew :app:recordRoborazziDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qenlo-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: android/app/build/outputs/roborazzi/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-reports
+          path: android/*/build/reports/

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only window changes (which app is in front) arrive as events. The bubble reads the message box of a
+     listed AI app only when you tap it; see BubbleService for the exact rules. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/bubble_description"
+    android:notificationTimeout="150"
+    android:settingsActivity="dev.a3ro.qenlomemory.ui.MainActivity" />
