@@ -113,3 +113,26 @@ def test_revoked_key_stops_working(server, capsys):
 def test_bad_tenant_names_are_refused(tmp_path):
     with pytest.raises(ValueError):
         KeyRing(tmp_path / "keys.json").add("../etc")
+
+
+def test_idle_stores_are_closed_even_behind_a_busy_one(tmp_path):
+    from qenlo_memory.server import Tenants
+
+    t = Tenants(tmp_path, HashEmbed(), max_open=1)
+    with t.use("a"):
+        with t.use("b"):
+            pass
+        # a is busy and older; b is idle and over the cap, so b closes and a stays
+        assert [n for n, e in t.entries.items() if e["store"] is not None] == ["a"]
+    t.close()
+
+
+def test_key_edits_keep_each_other(tmp_path):
+    keys = KeyRing(tmp_path / "keys.json")
+    tokens = []
+    threads = [threading.Thread(target=lambda: tokens.append(keys.add("t"))) for _ in range(20)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert all(keys.lookup(tok) for tok in tokens) and len(tokens) == 20

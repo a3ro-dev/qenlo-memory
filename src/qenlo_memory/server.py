@@ -60,7 +60,10 @@ class KeyRing:
             return self.env
         with self.lock:
             if mtime != self.seen:
-                self.keys, self.seen = json.loads(self.path.read_text(encoding="utf-8") or "{}"), mtime
+                try:
+                    self.keys, self.seen = json.loads(self.path.read_text(encoding="utf-8") or "{}"), mtime
+                except (OSError, ValueError) as e:  # unreadable or half-edited by hand: keep the last good keys
+                    print(f"can't read {self.path}, keeping the keys loaded before: {e}", file=sys.stderr, flush=True)
             return self.env | self.keys
 
     def lookup(self, token: str) -> dict | None:
@@ -70,19 +73,35 @@ class KeyRing:
         if not TENANT.fullmatch(tenant):
             raise ValueError("tenant: lowercase letters, digits, - and _, up to 64, starting with a letter or digit")
         token = "qm_" + secrets.token_urlsafe(32)
-        keys = self._load_file()
-        keys[digest(token)] = {"tenant": tenant, "agent": agent, "created": int(time.time())}
-        self._save(keys)
+        with self._editing() as keys:
+            keys[digest(token)] = {"tenant": tenant, "agent": agent, "created": int(time.time())}
         return token
 
     def revoke(self, prefix: str) -> int:
         """drop every key whose sha256 starts with prefix (key list shows the first 12 characters)."""
-        keys = self._load_file()
-        gone = [k for k in keys if k.startswith(prefix)] if len(prefix) >= 8 else []
-        for k in gone:
-            del keys[k]
-        self._save(keys)
+        with self._editing() as keys:
+            gone = [k for k in keys if k.startswith(prefix)] if len(prefix) >= 8 else []
+            for k in gone:
+                del keys[k]
         return len(gone)
+
+    @contextlib.contextmanager
+    def _editing(self):
+        """read, change and write keys.json under one lock, so two key commands at once can't undo each other
+        (an add that read the file before a revoke would otherwise write the revoked key back)."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        self._give_to_owner(fd)
+        with os.fdopen(fd, "r+") as lock:
+            try:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            except ImportError:  # windows: no flock. the server is meant for linux; one admin at a time there
+                pass
+            keys = self._load_file()
+            yield keys
+            self._save(keys)
 
     def _load_file(self) -> dict:
         try:
@@ -96,7 +115,15 @@ class KeyRing:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(keys, f, indent=2)
+            self._give_to_owner(f.fileno())
         tmp.replace(self.path)
+
+    def _give_to_owner(self, fd: int) -> None:
+        """run as root (fly ssh console, docker exec), hand a file we write to whoever owns the data directory,
+        or the server, which runs as an ordinary user, couldn't read the keys any more."""
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            owner = self.path.parent.stat()
+            os.fchown(fd, owner.st_uid, owner.st_gid)
 
 
 class Tenants:
@@ -126,12 +153,15 @@ class Tenants:
                 self._evict()
 
     def _evict(self) -> None:
-        open_ = [n for n, e in self.entries.items() if e["store"] is not None]
-        for name in open_[:max(0, len(open_) - self.max_open)]:
+        excess = sum(e["store"] is not None for e in self.entries.values()) - self.max_open
+        for name in list(self.entries):  # least recently used first; busy stores stay open
+            if excess <= 0:
+                break
             entry = self.entries[name]
-            if entry["busy"] == 0:
+            if entry["store"] is not None and entry["busy"] == 0:
                 entry["store"].close()
                 del self.entries[name]
+                excess -= 1
 
     def close(self) -> None:
         with self.lock:
@@ -230,7 +260,7 @@ def run(a) -> None:
     data = Path(a.data)
     keys = KeyRing(data / "keys.json", os.environ.get("QENLO_MEMORY_TOKEN", ""))
     if not keys._load():
-        raise SystemExit(f"no API keys. set QENLO_MEMORY_TOKEN, or run: qenlo-memory-server key add <tenant> --data {data}")
+        raise SystemExit(f"no API keys. set QENLO_MEMORY_TOKEN, or run: qenlo-memory-server --data {data} key add <tenant>")
     embed = from_env()
     hosts = [h for h in os.environ.get("QENLO_MEMORY_ALLOWED_HOSTS", "").split(",") if h]
     app, tenants = build(data, embed, keys, os.environ.get("QENLO_MEMORY_URL_KEYS") == "1", hosts,

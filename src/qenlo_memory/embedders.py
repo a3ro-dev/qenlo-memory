@@ -57,6 +57,12 @@ ONNX = {m.name: m for m in [
 DEFAULT_ONNX = "bge-small-en-v1.5"
 
 
+def _doc_tag(doc: str, default: str) -> str:
+    """a suffix for .model when stored text gets a non-default prefix. the store re-embeds when .model changes,
+    so changing QENLO_MEMORY_DOC_PREFIX can't leave old and new vectors mixed in one collection."""
+    return "" if doc == default else "+doc:" + hashlib.sha256(doc.encode()).hexdigest()[:8]
+
+
 def _unit(v) -> list[float]:
     n = math.sqrt(sum(x * x for x in v)) or 1.0
     return [x / n for x in v]
@@ -74,7 +80,7 @@ class OnnxEmbedder:
         from tokenizers import Tokenizer
 
         self.np, self.spec, self.dim = np, spec, spec.dim
-        self.model = f"onnx:{spec.name}"
+        self.model = f"onnx:{spec.name}" + _doc_tag(spec.doc, ONNX[spec.name].doc if spec.name in ONNX else "")
         root = Path(directory)
         self.tok = Tokenizer.from_file(str(root / "tokenizer.json"))
         self.tok.enable_truncation(spec.maxlen)
@@ -117,7 +123,7 @@ class OpenAIEmbedder:
     def __init__(self, base: str, model: str, key: str = "", dim: int = 0, query: str = "", doc: str = ""):
         self.base, self.name, self.key, self.want = base.rstrip("/"), model, key, dim
         self.query, self.doc = query, doc
-        self.model = f"openai:{model}" + (f"@{dim}" if dim else "")
+        self.model = f"openai:{model}" + (f"@{dim}" if dim else "") + _doc_tag(doc, "")
         self.dim = len(self(["probe"])[0])
 
     def __call__(self, texts: list[str], query: bool = False) -> list[list[float]]:

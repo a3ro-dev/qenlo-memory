@@ -1,8 +1,9 @@
-# only pyproject, README, LICENSE, the skill and src go into the image
+# only pyproject, README, LICENSE, the skill, src and the entrypoint go into the image
 *
 !pyproject.toml
 !README.md
 !LICENSE
 !skills/qenlo-memory/SKILL.md
 !src/
+!deploy/entrypoint.sh
 src/**/__pycache__

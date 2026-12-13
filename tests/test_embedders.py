@@ -45,7 +45,7 @@ def stub():
 def test_openai_shape(stub):
     url, seen = stub
     e = OpenAIEmbedder(url, "some-model", key="sk-test", dim=4, query="q: ", doc="d: ")
-    assert (e.model, e.dim) == ("openai:some-model@4", 4)
+    assert e.model.startswith("openai:some-model@4+doc:") and e.dim == 4
     vs = e(["a", "bbb"], query=True)
     assert seen[-1]["input"] == ["q: a", "q: bbb"] and seen[-1]["dimensions"] == 4 and seen[-1]["auth"] == "Bearer sk-test"
     assert all(abs(math.hypot(*v) - 1) < 1e-6 for v in vs)
@@ -86,3 +86,9 @@ def test_onnx_ranks_the_right_passage():
 def test_catalog_is_pinned():
     for spec in ONNX.values():
         assert len(spec.revision) == 40 and all(len(h) == 64 for h in spec.files.values())
+
+
+def test_a_new_doc_prefix_changes_the_model_name(stub):
+    url, _ = stub
+    plain, prefixed = OpenAIEmbedder(url, "m"), OpenAIEmbedder(url, "m", doc="passage: ")
+    assert plain.model == "openai:m" and prefixed.model.startswith("openai:m+doc:")

@@ -28,7 +28,7 @@ the recall answers were right on a small hand check ("which port does staging db
 
 ## deploying it
 
-all the options run the same `Dockerfile`. the image is linux/amd64 because qenlo ships no linux arm64 wheel yet; it still runs on arm hosts under emulation, just slower.
+all the options run the same `Dockerfile`. hosted volumes are usually mounted owned by root, so the container starts as root, hands `/data` to its own unprivileged user and drops to that user before the server starts. the image is linux/amd64 because qenlo ships no linux arm64 wheel yet; it still runs on arm hosts under emulation, just slower.
 
 **any machine with docker**
 
@@ -51,8 +51,8 @@ point `DOMAIN` in `deploy/.env` at the machine first; caddy gets the certificate
 ```bash
 uv tool install "qenlo-memory[server] @ git+https://github.com/a3ro-dev/qenlo-memory"
 qenlo-memory-server fetch-model bge-small-en-v1.5 --to ~/qenlo-models
-QENLO_MEMORY_TOKEN=... QENLO_MEMORY_ONNX_DIR=~/qenlo-models/bge-small-en-v1.5 \
-  qenlo-memory-server --data ~/qenlo-server run --port 8080
+export QENLO_MEMORY_DATA=~/qenlo-server   # the key commands below read the same directory
+QENLO_MEMORY_TOKEN=... QENLO_MEMORY_ONNX_DIR=~/qenlo-models/bge-small-en-v1.5 qenlo-memory-server run --port 8080
 ```
 
 ## where the embeddings come from
@@ -84,7 +84,7 @@ run **one** server per data directory. qenlo locks each collection to one proces
 ## people and keys
 
 - `QENLO_MEMORY_TOKEN` is a key for the tenant `default`. that's all a single-user deploy needs.
-- `qenlo-memory-server key add alice` prints a new key for tenant alice (it's shown once). `key list` shows each key's hash prefix and tenant, and `key revoke <prefix>` deletes it. a running server picks up changes without a restart. on fly: `fly ssh console -C "qenlo-memory-server key add alice"`.
+- `qenlo-memory-server key add alice` prints a new key for tenant alice (it's shown once). `key list` shows each key's hash prefix and tenant, and `key revoke <prefix>` deletes it. a running server picks up changes without a restart. the commands work on the data directory in `QENLO_MEMORY_DATA` (`/data` in the image), or the one given as `--data` before the command. on fly: `fly ssh console -C "qenlo-memory-server key add alice"`; run as root like that, they keep the key file owned by the server's user.
 - `--agent phone` on `key add` names the writer for clients that don't say who they are. otherwise memories are written under the client's own name from the MCP handshake (`claude-code`, `cursor`, ...), as they are locally.
 - a remote server can't see your working directory, so a memory's project is whatever the agent passes.
 - tenant names are lowercase letters, digits, `-` and `_`, so a key can never point outside `/data/tenants`.
@@ -99,7 +99,7 @@ replace `memory.example.com` and `KEY` with yours. HTTPS on a public name is req
 claude mcp add --transport http qenlo-memory https://memory.example.com/mcp --header "Authorization: Bearer KEY"
 ```
 
-**claude.ai, Claude Desktop and the Claude mobile apps**: Settings > Connectors > Add custom connector, URL `https://memory.example.com/mcp`, with the key as its static bearer token in the connector's authentication settings. Anthropic's connector docs list static header credentials for custom connectors on every plan; on Team and Enterprise an owner adds the connector for everyone.
+**claude.ai, Claude Desktop and the Claude mobile apps**: Settings > Connectors > Add custom connector, URL `https://memory.example.com/mcp`, with the key as its static bearer token in the connector's authentication settings. Anthropic's connector docs list static header credentials for custom connectors on every plan. on Team and Enterprise an owner adds the connector once and every member uses the same key, so they all share one memory: give that connector a key for a shared tenant (say `team`), never someone's personal key. separate memories per person there would need per-user sign-in, which this server doesn't have yet.
 
 **Cursor** (`~/.cursor/mcp.json`)
 
@@ -162,7 +162,7 @@ with the built-in model, embeddings add nothing to these.
 
 ## not done yet
 
-- **OAuth.** claude.ai, ChatGPT and Gemini all support MCP's OAuth sign-in. it's the next step if this is offered to people who shouldn't have to handle keys.
+- **OAuth.** claude.ai, ChatGPT and Gemini all support MCP's OAuth sign-in. it's the next step if this is offered to people who shouldn't have to handle keys, and the only way to give each member of a Team or Enterprise claude.ai connector their own memory.
 - **rate limits per key**, and a cap on memories per tenant.
 - **more than one replica.** the store would need a shared database instead of a per-process lock.
 - **a published image.** for now everyone builds from the Dockerfile; pushing one to a registry is a one-line CI job once there's somewhere to push it.
