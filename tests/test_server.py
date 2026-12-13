@@ -1,0 +1,115 @@
+"""the remote server end to end: a real uvicorn on a free port, the MCP SDK's own client, a hashed bag-of-words
+embedder instead of a model. checks keys, tenant isolation, the url-key option and that the tools behave as
+they do locally."""
+
+import asyncio
+import json
+import socket
+import threading
+import time
+
+import httpx2 as httpx  # the http client the MCP SDK itself uses
+import pytest
+
+pytest.importorskip("uvicorn")
+from mcp.client.client import Client  # noqa: E402
+from mcp.client.streamable_http import streamable_http_client  # noqa: E402
+
+from qenlo_memory.server import KeyRing, build, main  # noqa: E402
+
+from test_concurrency import HashEmbed  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    import uvicorn
+
+    data = tmp_path_factory.mktemp("data")
+    keys = KeyRing(data / "keys.json", env_token="single-user-token")
+    alice, bob = keys.add("alice", agent="phone"), keys.add("bob")
+    app, tenants = build(data, HashEmbed(), keys, url_keys=True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    t = threading.Thread(target=srv.run, daemon=True)
+    t.start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    yield {"url": f"http://127.0.0.1:{port}", "alice": alice, "bob": bob, "data": data, "keys": keys}
+    srv.should_exit = True
+    t.join(5)
+    tenants.close()
+
+
+def tool(base: str, name: str, args: dict, key: str | None = None, path: str = "/mcp") -> str:
+    async def go():
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        async with httpx.AsyncClient(headers=headers, timeout=30) as http:
+            async with Client(streamable_http_client(base + path, http_client=http)) as c:
+                r = await c.call_tool(name, args)
+                return "\n".join(getattr(x, "text", "") for x in r.content)
+    return asyncio.run(go())
+
+
+def test_health_is_open_and_mcp_needs_a_key(server):
+    assert httpx.get(server["url"] + "/health").json() == {"ok": True}
+    r = httpx.post(server["url"] + "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert r.status_code == 401
+    r = httpx.post(server["url"] + "/mcp", headers={"Authorization": "Bearer nope"}, json={})
+    assert r.status_code == 401
+
+
+def test_remember_and_recall_over_http(server):
+    out = tool(server["url"], "remember", {"text": "the staging database lives in eu-west-1", "kind": "semantic"}, server["alice"])
+    assert out.startswith("remembered #"), out
+    out = tool(server["url"], "recall", {"query": "where is the staging database"}, server["alice"])
+    assert "eu-west-1" in out
+
+
+def test_tenants_never_see_each_other(server):
+    tool(server["url"], "remember", {"text": "bob keeps his deploy notes in the wiki", "kind": "semantic"}, server["bob"])
+    assert "eu-west-1" not in tool(server["url"], "recall", {"query": "staging database"}, server["bob"])
+    assert "wiki" not in tool(server["url"], "recall", {"query": "deploy notes wiki"}, server["alice"])
+    assert (server["data"] / "tenants" / "alice").is_dir() and (server["data"] / "tenants" / "bob").is_dir()
+
+
+def test_agent_name_comes_from_the_client(server):
+    tool(server["url"], "remember", {"text": "agent name probe for the handshake", "kind": "episodic"}, server["alice"])
+    out = tool(server["url"], "recent", {"n": 1}, server["alice"])
+    assert "by mcp |" in out  # what the SDK's client calls itself; real clients say claude-code, cursor...
+
+
+def test_env_token_is_tenant_default(server):
+    tool(server["url"], "remember", {"text": "single user memory about tea", "kind": "semantic"}, "single-user-token")
+    assert (server["data"] / "tenants" / "default").is_dir()
+
+
+def test_key_in_url_for_clients_without_headers(server):
+    out = tool(server["url"], "recall", {"query": "staging database"}, path=f"/k/{server['alice']}/mcp")
+    assert "eu-west-1" in out
+    r = httpx.post(server["url"] + "/k/wrong/mcp", json={})
+    assert r.status_code == 401
+
+
+def test_errors_come_back_as_text_not_crashes(server):
+    out = tool(server["url"], "remember", {"text": "x", "kind": "not-a-kind"}, server["alice"])
+    assert "kind must be one of" in out
+
+
+def test_revoked_key_stops_working(server, capsys):
+    key = server["keys"].add("carol")
+    assert tool(server["url"], "recent", {}, key) is not None
+    h = next(h for h, k in json.loads(server["keys"].path.read_text()).items() if k["tenant"] == "carol")
+    main(["--data", str(server["data"]), "key", "revoke", h[:12]])
+    assert "revoked 1" in capsys.readouterr().out
+    time.sleep(0.05)
+    r = httpx.post(server["url"] + "/mcp", headers={"Authorization": f"Bearer {key}"}, json={})
+    assert r.status_code == 401
+
+
+def test_bad_tenant_names_are_refused(tmp_path):
+    with pytest.raises(ValueError):
+        KeyRing(tmp_path / "keys.json").add("../etc")

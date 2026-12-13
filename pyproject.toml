@@ -15,8 +15,13 @@ dependencies = [
   "mcp>=2.2,<3",
 ]
 
+[project.optional-dependencies]
+# the remote MCP server (qenlo-memory-server) with its built-in CPU embedder. see docs/deploy.md
+server = ["onnxruntime>=1.20", "tokenizers>=0.20", "numpy>=1.26"]
+
 [project.scripts]
 qenlo-memory = "qenlo_memory.cli:main"
+qenlo-memory-server = "qenlo_memory.server:main"
 
 [project.urls]
 Repository = "https://github.com/a3ro-dev/qenlo-memory"
