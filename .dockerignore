@@ -1,0 +1,8 @@
+# only pyproject, README, LICENSE, the skill and src go into the image
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!skills/qenlo-memory/SKILL.md
+!src/
+src/**/__pycache__
