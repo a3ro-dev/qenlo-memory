@@ -47,10 +47,15 @@ jobs:
             python scripts/prepare_model.py
           fi
 
+      - name: Python's vectors for the embedding parity test, on this machine
+        run: |
+          pip install onnxruntime==1.32.0 numpy tokenizers
+          python scripts/reference_vectors.py --model app/src/main/assets/model --out build/reference-vectors.json
       - name: Engine tests (parity with the Python store, real embeddings)
         run: ./gradlew :engine:test --no-daemon
         env:
           QENLO_MODEL_DIR: ${{ github.workspace }}/android/app/src/main/assets/model
+          QENLO_REFERENCE_VECTORS: ${{ github.workspace }}/android/build/reference-vectors.json
       - name: Build the debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
       - name: Screenshots of every screen

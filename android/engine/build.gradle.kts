@@ -26,6 +26,7 @@ tasks.test {
     // the parity fixtures and the model sit outside the module; tests skip themselves when they're absent
     systemProperty("qenlo.fixtures", rootProject.file("engine/src/test/resources/fixtures").absolutePath)
     System.getenv("QENLO_MODEL_DIR")?.let { systemProperty("qenlo.model", it) }
+    System.getenv("QENLO_REFERENCE_VECTORS")?.let { systemProperty("qenlo.reference", it) }
     maxHeapSize = "2g"
     testLogging { events("failed"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

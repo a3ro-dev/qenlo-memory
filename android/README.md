@@ -52,16 +52,19 @@ The tests compare the Kotlin port against the Python code and SQLite itself, on 
 | FTS5 tokens and stems (vs SQLite's fts5vocab) | all 410 texts identical |
 | BM25 scores (vs SQLite) | 66 queries, every score within 1e-9 |
 | Tokenizer (vs Hugging Face tokenizers) | 302 texts identical |
-| Embeddings (vs Python ONNX Runtime) | 24 texts, cosine > 0.99999 |
+| Embeddings (vs Python ONNX Runtime, same model and machine) | 24 texts, cosine > 0.99999 |
 | Time windows, secret redaction, contradiction check (vs store.py) | 23, 9 and 48 cases identical |
 
-The benchmark tests are deliberately breakable: changing BM25's k1 from 1.2 to 1.25 makes them fail.
+The 8-bit model's vectors shift slightly between CPUs (cosine about 0.999 between my machine and GitHub's), so
+CI computes Python's reference vectors on its own machine with `scripts/reference_vectors.py`.
+
+The parity tests are deliberately breakable: changing BM25's k1 from 1.2 to 1.25 makes them fail.
 
 **Updates** (product.py's test: 20 facts that change, among 200 others):
 
 | Mode | Newest version first | Old version first | Old version shown as related |
 | --- | --- | --- | --- |
-| Append only | 9 of 20 | 11 of 20 | 19 of 20 |
+| Append only | 9 of 20 (8 on GitHub's runners) | 11 of 20 (12) | 19 of 20 |
 | Replace | 20 of 20 | 0 | 19 of 20 |
 | Key | 20 of 20 | 0 | 20 of 20 |
 
