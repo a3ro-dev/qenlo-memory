@@ -7,9 +7,14 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    // the android plugin's version lives here and is only fetched when :app is included (see below)
+    // Plugin versions live here, not in the root build, so each project loads its plugins into its own classloader:
+    // the Kotlin Android plugin has to sit next to the Android plugin to see its classes, and the Android plugin
+    // is only fetched when :app is included (see below).
     plugins {
         id("com.android.application") version "8.13.0"
+        kotlin("jvm") version "2.2.20"
+        kotlin("android") version "2.2.20"
+        kotlin("plugin.compose") version "2.2.20"
     }
 }
 
