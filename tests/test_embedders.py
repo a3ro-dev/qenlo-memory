@@ -49,7 +49,9 @@ def test_openai_shape(stub):
     vs = e(["a", "bbb"], query=True)
     assert seen[-1]["input"] == ["q: a", "q: bbb"] and seen[-1]["dimensions"] == 4 and seen[-1]["auth"] == "Bearer sk-test"
     assert all(abs(math.hypot(*v) - 1) < 1e-6 for v in vs)
-    assert vs[0] != vs[1]  # kept in input order
+    for text, v in zip(["q: a", "q: bbb"], vs):  # the stub answers in reverse, so this checks we put them back in order
+        raw = [float(len(text) + j) for j in range(4)]
+        assert v == pytest.approx([x / math.hypot(*raw) for x in raw])
 
 
 def test_openai_retries_rate_limits(stub):

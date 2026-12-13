@@ -136,3 +136,21 @@ def test_key_edits_keep_each_other(tmp_path):
     for th in threads:
         th.join()
     assert all(keys.lookup(tok) for tok in tokens) and len(tokens) == 20
+
+
+def test_key_lock_uses_msvcrt_without_fcntl(tmp_path, monkeypatch):
+    """windows has no fcntl; the key-file lock falls back to msvcrt there. checked here with a stand-in module."""
+    import sys
+    import types
+
+    from qenlo_memory.server import _lock_file
+
+    calls = []
+    fake = types.SimpleNamespace(LK_LOCK=1, LK_UNLCK=0, locking=lambda fd, mode, n: calls.append((mode, n)))
+    monkeypatch.setitem(sys.modules, "fcntl", None)  # makes `import fcntl` raise ImportError
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    with open(tmp_path / "keys.lock", "w+") as f:
+        unlock = _lock_file(f)
+        assert calls == [(1, 1)]
+        unlock()
+    assert calls == [(1, 1), (0, 1)]

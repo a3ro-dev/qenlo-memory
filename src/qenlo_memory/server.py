@@ -45,6 +45,31 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _lock_file(f):
+    """hold an exclusive lock on an open file until the returned function is called. flock on linux and macos,
+    msvcrt on windows (a one-byte lock at offset 0, retried until the other process lets go)."""
+    try:
+        import fcntl
+    except ImportError:
+        import msvcrt
+
+        f.seek(0)
+        while True:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)  # blocks about 10 s, then raises; just keep waiting
+                break
+            except OSError:
+                continue
+
+        def unlock():
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+        return unlock
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return lambda: fcntl.flock(f, fcntl.LOCK_UN)
+
+
 class KeyRing:
     """API keys -> tenant. keys.json maps sha256(key) to {"tenant", "agent", "created"}; it's re-read when it
     changes, so `qenlo-memory-server key add` on a running server takes effect without a restart."""
@@ -93,15 +118,13 @@ class KeyRing:
         fd = os.open(self.path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600)
         self._give_to_owner(fd)
         with os.fdopen(fd, "r+") as lock:
+            unlock = _lock_file(lock)
             try:
-                import fcntl
-
-                fcntl.flock(lock, fcntl.LOCK_EX)
-            except ImportError:  # windows: no flock. the server is meant for linux; one admin at a time there
-                pass
-            keys = self._load_file()
-            yield keys
-            self._save(keys)
+                keys = self._load_file()
+                yield keys
+                self._save(keys)
+            finally:
+                unlock()
 
     def _load_file(self) -> dict:
         try:
