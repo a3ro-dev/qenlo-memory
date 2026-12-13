@@ -64,7 +64,7 @@ The parity tests are deliberately breakable: changing BM25's k1 from 1.2 to 1.25
 
 | Mode | Newest version first | Old version first | Old version shown as related |
 | --- | --- | --- | --- |
-| Append only | 9 of 20 (8 on GitHub's runners) | 11 of 20 (12) | 19 of 20 |
+| Append only | 9 of 20 (8 on one GitHub runner) | 11 of 20 (12) | 19 of 20 |
 | Replace | 20 of 20 | 0 | 19 of 20 |
 | Key | 20 of 20 | 0 | 20 of 20 |
 
@@ -72,8 +72,11 @@ The parity tests are deliberately breakable: changing BM25's k1 from 1.2 to 1.25
 was 0.744, random pairs of LongMemEval turns have a p99 of 0.756, and at 0.80 only 0.5% of random pairs cross it
 while 19 of 20 real updates still do.
 
-**Recall on LongMemEval** (470 questions, about 115,000 turns imported as memories): being measured; the numbers
-land in this section before review. `./gradlew :engine:bench -Pargs="<longmemeval_s.json> <model dir> 0"` runs it.
+**Recall on LongMemEval** (cleaned LongMemEval-S, every turn of every session imported as a memory, ranked with the
+phone's engine and the 8-bit model): on the first 200 of the 470 questions, **93.5%** of questions had every session
+that holds the answer in the top 5 (R_all@5). The full run was cut off by the machine it ran on at question 200, so
+the other metrics and the last 270 questions aren't measured yet.
+`./gradlew :engine:bench -Pargs="<longmemeval_s.json> <model dir> 0"` runs it (about 75 minutes on 4 cores).
 
 ## Building it
 
