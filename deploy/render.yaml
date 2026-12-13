@@ -1,0 +1,16 @@
+# render.com blueprint: New > Blueprint, pick your fork, Blueprint Path deploy/render.yaml. Starter plan ($7 a month) because free
+# services have no disk and sleep after 15 minutes; the disk adds about $0.25 a month per GB.
+services:
+  - type: web
+    name: qenlo-memory
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: QENLO_MEMORY_TOKEN
+        generateValue: true
+    disk:
+      name: qenlo-data
+      mountPath: /data
+      sizeGB: 1

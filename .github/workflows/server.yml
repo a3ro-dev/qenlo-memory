@@ -1,0 +1,47 @@
+name: server
+
+# the remote MCP server: its tests (with the real onnx model) and the docker image it ships as.
+on:
+  pull_request:
+    paths: ["src/**", "tests/**", "pyproject.toml", "uv.lock", "Dockerfile", ".dockerignore", ".github/workflows/server.yml"]
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "pyproject.toml", "uv.lock", "Dockerfile", ".dockerignore", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --extra server
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: onnx-${{ hashFiles('src/qenlo_memory/embedders.py') }}
+      - run: uv run qenlo-memory-server fetch-model bge-small-en-v1.5 --to models
+      # test_smoke needs ollama, so it stays a local test
+      - run: uv run pytest -q tests/test_server.py tests/test_embedders.py tests/test_importers.py tests/test_concurrency.py
+        env:
+          QENLO_MEMORY_ONNX_DIR: models/bge-small-en-v1.5
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t qenlo-memory-server .
+      - name: start it and call it over MCP
+        run: |
+          docker run -d --name qm -p 8080:8080 -e QENLO_MEMORY_TOKEN=ci-token qenlo-memory-server
+          for i in $(seq 30); do curl -fs localhost:8080/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/mcp)" = 401
+          curl -fs localhost:8080/mcp -H 'Authorization: Bearer ci-token' -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"text":"ci was here"}}}' | tee /dev/stderr | grep -q 'remembered #1'
+          docker logs qm

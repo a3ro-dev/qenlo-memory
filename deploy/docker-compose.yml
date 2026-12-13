@@ -1,0 +1,29 @@
+# qenlo-memory server on any machine with docker (a VPS, a home server, a laptop).
+#
+#   cp deploy/.env.example deploy/.env      # then put a long random QENLO_MEMORY_TOKEN in it
+#   docker compose -f deploy/docker-compose.yml up -d                      # plain http on :8080
+#   docker compose -f deploy/docker-compose.yml --profile https up -d      # plus caddy: https on :443 for DOMAIN
+#
+# claude.ai, ChatGPT and phones need https on a public name, which the https profile gives you
+# (point DOMAIN's DNS at the machine first; caddy gets the certificate by itself).
+services:
+  qenlo-memory:
+    build: ..
+    image: qenlo-memory-server
+    restart: unless-stopped
+    env_file: .env
+    ports: ["${BIND:-127.0.0.1}:8080:8080"]
+    volumes: ["qenlo-data:/data"]
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in deploy/.env} --to qenlo-memory:8080
+    volumes: ["caddy-data:/data"]
+    depends_on: [qenlo-memory]
+
+volumes:
+  qenlo-data:
+  caddy-data:

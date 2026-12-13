@@ -125,7 +125,7 @@ for facts that are made to change, the agent can name the slot instead: `--key s
 
 memories saved before any of this are append-only. `qenlo-memory review` groups the ones that look like the same fact written twice, using qenlo's exact search over every memory, so an agent can link the stale ones. on my own 243 memories it found 31 groups. the first one was a release that one memory called "not merged to prod" and a later one called "deployed".
 
-`qenlo-memory export` writes everything as json lines, replaced versions included, and `qenlo-memory import <file>` reads that back, or a mem0 export.
+`qenlo-memory export` writes everything as json lines, replaced versions included, and `qenlo-memory import <file>` reads that back. it also reads mem0, Zep and Letta exports, and markdown or text with one memory per line, like a ChatGPT or Claude memory list pasted into a file. `--to <url>` imports into a deployed server instead ([docs/deploy.md](docs/deploy.md#moving-memories-in)).
 
 ### conflicts, races and unreviewed notes (0.5)
 
@@ -283,6 +283,10 @@ qenlo was alpha when this started, and this project ran into three of its edges.
 - the conflict check misses softening: "always" quietly becoming "usually" is not flagged.
 - the 100-agent numbers come from one laptop (RTX 4050, ollama embeddings) and haven't been reproduced elsewhere. `research/src/load.py` reruns them.
 - the 0.5 features don't change recall ranking, so the 0.4 benchmark numbers stand as they are. multi-session (48.9%) and temporal (62.4%) answers are still the weak spots. they're a readout problem, see `research/findings.md`.
+
+## run it as a server
+
+for agents that can't run anything on your machine (claude.ai, ChatGPT, a phone app, CI) or a team that wants one memory, `qenlo-memory-server` serves the same store and tools over HTTPS: API keys, a separate store per person, and a small CPU embedding model baked into the docker image, so it needs no ollama or GPU. it fits a 512 MB machine, about $4 a month on fly.io, or it can embed through OpenAI, Voyage, Jina, Mistral, Cohere or Gemini with one setting. `qenlo-memory export | qenlo-memory import - --to <url>` moves what you have into it. [docs/deploy.md](docs/deploy.md) has the plan, the hosting options and how to connect each client.
 
 ## the site
 

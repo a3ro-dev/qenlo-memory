@@ -204,98 +204,29 @@ def checked(hits: list[dict]) -> str:
 def mcp_server(agent: str) -> None:
     from mcp.server.mcpserver import Context, MCPServer
 
+    from .tools import register
+
     app = MCPServer("qenlo-memory")
-    here = project_of(None)
 
     def who(ctx: Context) -> str:
         if agent:
             return agent
-        try:
-            name = ctx.session.client_params.client_info.name or "unknown"
-        except AttributeError:
-            return "unknown"
-        name = CLIENTS.get(name, name.lower().replace(" ", "-"))
+        name = client_name(ctx)
         if name == "antigravity" and "agy" in parent_name():
             name = "antigravity-cli"
         return name
 
-    @app.tool()
-    def remember(text: str, ctx: Context, kind: str = "semantic", project: str = "", replaces: int = 0, key: str = "",
-                 expect: int = -1, tentative: bool = False, strict: bool = False) -> str:
-        """Save one memory to the user's shared memory (every coding agent they use reads it).
-        kind: episodic = something that happened (a decision, a fix, a session outcome),
-        semantic = a fact (about the user, a project, a tool), procedural = how to do something
-        (commands, workflows, conventions), long_term = a durable core fact about the user that
-        every session should start with. project = repo/folder name, '' if it applies everywhere.
-        One self-contained fact per call. Never store secrets. replaces = the id of a memory this one
-        updates (a changed value, a reversed decision): the old one leaves search and stays in history.
-        key = a short stable name for what the fact is about, like 'staging.db.port' or 'release.steps':
-        saving a new memory with the same key (in the same project) replaces the old one automatically.
-        expect = with key: the id you read as current for that key (0 if it had none); if another agent changed
-        it since, nothing is saved and you are told what it is now. tentative = a guess or unverified finding:
-        searchable, but kept out of session-start context until confirmed. strict = refuse to save if it seems
-        to contradict a current memory. The reply lists related memories and flags CONFLICTs; if the new one
-        updates one of them, call again with replaces."""
-        try:
-            r = call("remember", text=text, kind=kind, agent=who(ctx), project=project or here, replaces=replaces or None,
-                     key=key, expect=None if expect < 0 else expect, tentative=tentative, strict=strict)
-        except RuntimeError as e:
-            return f"not saved: {e}"
-        return saved(r)
-
-    @app.tool()
-    def recall(query: str, kind: str = "", agent: str = "", project: str = "", k: int = 8) -> str:
-        """Search the user's shared memory by meaning. Returns lines like
-        '#id kind | by <agent that wrote it> | time | project | score | text'. Leave filters empty
-        to search everything every agent has saved; set agent (e.g. 'codex', 'claude-code') or
-        kind or project to narrow it."""
-        return show(call("recall", query=query, kind=kind, agent=agent, project=project, k=k))
-
-    @app.tool()
-    def recent(n: int = 20, kind: str = "", agent: str = "", project: str = "") -> str:
-        """Newest memories first, from every agent unless filtered. Good for 'what was i doing'."""
-        return show(call("recent", n=n, kind=kind, agent=agent, project=project))
-
-    @app.tool()
-    def history(id: int) -> str:
-        """Every version of memory #id, oldest first: what it replaced and what replaced it."""
-        return show(call("history", id=id))
-
-    @app.tool()
-    def review(project: str = "") -> str:
-        """Groups of current memories that are probably about the same thing, oldest first. For each group,
-        if a later memory updates an earlier one, remember the later text again with replaces=<earlier id>."""
-        return "\n\n".join(show(g) for g in call("review", project=project)) or "nothing looks duplicated."
-
-    @app.tool()
-    def confirm(id: int) -> str:
-        """Memory #id was checked and holds: promote it from tentative and clear any 'possibly stale' label."""
-        return f"confirmed #{call('confirm', id=id)['id']}"
-
-    @app.tool()
-    def pending(project: str = "") -> str:
-        """Memories waiting on a decision: tentative ones and ones a newer memory seems to contradict.
-        For each: replace it, forget it, or confirm it."""
-        return show(p) if (p := call("pending", project=project)) else "nothing waits on a decision."
-
-    @app.tool()
-    def changes(days: float = 7, project: str = "") -> str:
-        """What changed in the last `days`: each old memory and the one that replaced it."""
-        return changed(call("changes", days=days, project=project))
-
-    @app.tool()
-    def check(text: str, project: str = "") -> str:
-        """Check a diff, plan or answer against stored memories before acting on it. Flags lines that seem to
-        contradict a current memory (a changed value, a flipped 'not'). A flag, not a verdict."""
-        return checked(call("check", text=text, project=project or here))
-
-    @app.tool()
-    def forget(id: int) -> str:
-        """Delete memory #id for good (text and vector). Use when a memory is wrong or stale."""
-        r = call("forget", id=id)
-        return f"forgot #{r['id']}: {r['text'][:80]}"
-
+    register(app, call, who, project_of(None))
     app.run()
+
+
+def client_name(ctx) -> str:
+    """the short name of the MCP client behind ctx, from its handshake ('codex-mcp-client' -> 'codex')."""
+    try:
+        name = ctx.session.client_params.client_info.name or "unknown"
+    except AttributeError:
+        return "unknown"
+    return CLIENTS.get(name, name.lower().replace(" ", "-"))
 
 
 def hook(event: str, agent: str) -> None:
@@ -366,9 +297,12 @@ def main(argv: list[str] | None = None) -> None:
     rv = sub.add_parser("review", help="groups of memories that are probably about the same thing")
     rv.add_argument("--project", default="")
     sub.add_parser("export", help="every memory as json lines, superseded ones too")
-    im = sub.add_parser("import", help="add memories from json lines (ours, or mem0's export): text/memory, kind, project")
+    im = sub.add_parser("import", help="add memories from an export: json or json lines (ours, mem0, zep, letta), "
+                        "or markdown and text with one memory per line. FILE - reads stdin")
     im.add_argument("file")
     im.add_argument("--agent", default="import")
+    im.add_argument("--to", metavar="URL", help="a deployed qenlo-memory-server instead of this machine, like https://you.fly.dev/mcp")
+    im.add_argument("--key", help="the server's key (default: QENLO_MEMORY_KEY)")
     sub.add_parser("stats")
     sub.add_parser("stop", help="stop the daemon")
     m = sub.add_parser("models", help="embedding models; `models use <name>` switches and re-embeds")
@@ -423,10 +357,24 @@ def main(argv: list[str] | None = None) -> None:
         for m in call("export"):
             print(json.dumps(m, ensure_ascii=False))
     elif a.cmd == "import":
-        with open(a.file, encoding="utf-8") as f:
-            items = [json.loads(x) for x in f if x.strip()]
-        current = [m for m in items if not m.get("superseded_by")]  # history doesn't survive an import, only what's true now
-        r = call("remember_many", items=current, agent=a.agent)
+        from .importers import read, send
+
+        raw = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8")
+        try:
+            items = [m if "agent" in m else {**m, "agent": a.agent} for m in read(raw)]
+        except ValueError as e:
+            raise SystemExit(f"can't read {a.file}: {e}") from None
+        if not items:
+            raise SystemExit(f"found no memories in {a.file}. docs/deploy.md lists the formats import reads")
+        if a.to:
+            try:
+                r = send(a.to, a.key or os.environ.get("QENLO_MEMORY_KEY", ""), items)
+            except Exception as e:  # a refused key, a wrong url, a server that went away mid-import
+                while getattr(e, "exceptions", None):  # the MCP client wraps the cause in task group errors
+                    e = e.exceptions[0]
+                raise SystemExit(f"import to {a.to} failed: {e}. running it again is safe: duplicates are skipped") from None
+        else:
+            r = call("remember_many", items=items, agent=a.agent)
         print(f"imported {r['added']} memories, skipped {r['skipped']} already there")
     elif a.cmd == "confirm":
         print(f"confirmed #{call('confirm', id=a.id, expect=a.expect)['id']}")
