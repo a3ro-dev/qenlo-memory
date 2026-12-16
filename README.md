@@ -28,7 +28,11 @@ the script installs [uv](https://docs.astral.sh/uv/) if you don't have it, insta
 
 qenlo publishes wheels for windows x64, linux x86_64 and apple silicon macs. intel macs and linux arm aren't covered yet.
 
-then restart your agents. updates are manual. run the same line again on each machine to fetch the current `main` branch and refresh the agent instructions, then restart your agents. verify the new CLI with `qenlo-memory context --help`. on windows it stops the running copies of the MCP server first, because windows won't replace files that are in use.
+restart your agents. to upgrade an older install, run the same installer once per machine. on windows it stops running MCP servers so the files can be replaced.
+
+### updates from 0.6.0
+
+`qenlo-memory update --check --json` checks the latest stable release without changing your install. opt into daily downloads with `qenlo-memory update --enable`. close MCP clients before running `qenlo-memory update --apply`, then follow the printed steps. disable downloads with `qenlo-memory update --disable`. see [desktop and Android updates](docs/updates.md) for signing and release instructions.
 
 ## pick up another agent’s work
 

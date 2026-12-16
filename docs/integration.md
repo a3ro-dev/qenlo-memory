@@ -1,4 +1,4 @@
-# Qenlo Memory integration index
+# qenlo-memory integration index
 
 ## Source inventory on 16 December 2026
 

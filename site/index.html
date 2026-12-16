@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Atkinson+Hyperlegible+Next:wght@400;600&family=Martian+Mono:wght@400;500&display=swap">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"qenlo-memory","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.5.2","license":"https://www.apache.org/licenses/LICENSE-2.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/a3ro-dev/qenlo-memory","author":{"@type":"Person","name":"Akshat Singh Kushwaha","alternateName":"a3ro-dev","url":"https://github.com/a3ro-dev","sameAs":["https://www.linkedin.com/in/akshat-singh-kushwaha"]}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"qenlo-memory","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.6.0","license":"https://www.apache.org/licenses/LICENSE-2.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/a3ro-dev/qenlo-memory","author":{"@type":"Person","name":"Akshat Singh Kushwaha","alternateName":"a3ro-dev","url":"https://github.com/a3ro-dev","sameAs":["https://www.linkedin.com/in/akshat-singh-kushwaha"]}}
 </script>
 <script>document.documentElement.classList.add("js")</script>
 </head>
@@ -341,7 +341,7 @@ $ qenlo-memory recall "daemon port"
 <section class="band install" id="install" aria-labelledby="install-title">
   <div class="sec-head">
     <h2 id="install-title">install or upgrade</h2>
-    <p>the desktop installer gets the latest code from <code>main</code>, sets up ollama and connects your agents. <strong>updates are manual.</strong> run the same command again on each machine, then restart your agents. check for the new commands with <code>qenlo-memory context --help</code>.</p>
+    <p>the installer gets <code>main</code>, sets up ollama and connects your agents. upgrading from an older version? run it once on each machine and restart your agents. from 0.6.0, you can opt into daily downloads of stable releases. you decide when to install.</p>
   </div>
   <div class="install-slot wide" data-island="install-main">
     <pre class="fallback"><code># mac and linux
@@ -352,6 +352,11 @@ irm https://raw.githubusercontent.com/a3ro-dev/qenlo-memory/main/install.ps1 | i
   </div>
   <div class="cols">
     <div>
+      <h3>desktop updates</h3>
+      <pre class="code"><code>qenlo-memory update --check --json
+qenlo-memory update --enable
+qenlo-memory update --apply</code></pre>
+      <p class="note">check first. enable downloads if you want them. close MCP clients before applying an update and follow the printed steps. <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/docs/updates.md">read the upgrade guide</a>.</p>
       <h3>then, from any agent or your own shell</h3>
 <pre class="code"><code>qenlo-memory context "prepare the release" --project .
 qenlo-memory recall "last friday" --project . --json
@@ -367,7 +372,7 @@ qenlo-memory stats</code></pre>
         <li><code>qenlo-memory install --dry-run</code> shows every file it would touch without writing anything.</li>
         <li>the desktop daemon listens on 127.0.0.1. to share a store across machines, <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/docs/deploy.md">host the mcp server</a> with a separate key for each tenant.</li>
         <li>secret redaction is a regex for common key formats. it's a seatbelt, not a guarantee.</li>
-        <li>the separate <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/android">android app</a> stores memories on your phone. share or select text to save it. the app works offline and keeps its own store.</li>
+        <li>the separate <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/android">android app</a> stores memories on your phone. open profile to view releases or subscribe through Obtainium. the app itself stays offline.</li>
         <li>the conflict check is a flag, not a ruling. it misses contradictions stated in other words, and nothing blocks an agent from acting on a stored decision unless you wire <code>check</code> into ci or a hook yourself.</li>
       </ul>
     </div>

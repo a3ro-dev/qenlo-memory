@@ -1,4 +1,4 @@
-# Qenlo for Android
+# qenlo-memory for Android
 
 A phone app that keeps one memory for all the AI apps you use: ChatGPT, Gemini, Claude, Perplexity, Copilot, Meta AI,
 DeepSeek, Grok and Le Chat. You save things into it from any of them, and pull the right memories back into any of
@@ -6,27 +6,31 @@ them, so you stop repeating yourself to each assistant.
 
 Everything stays on the phone. The app has no internet permission, and the embedding model runs on the device.
 
+## Updates
+
+Use **Profile → View releases** for the signed APK or **Add to Obtainium** for update alerts. Both actions open a separate app. Android checks the signing key before replacing an installed app. A debug build can have a different key. Uninstalling deletes its memories. Read the [upgrade guide](../docs/updates.md#android) first.
+
 ## How it connects to each AI app
 
-No phone AI app lets another app read its chats or add memory to it directly, so Qenlo uses the doors Android
+No phone AI app lets another app read its chats or add memory to it directly, so qenlo-memory uses the doors Android
 gives every app. All of them start with a tap by you; nothing is logged in the background.
 
 | Way in | What you do | What happens |
 | --- | --- | --- |
-| **Share** | In any AI app, share an answer (or any text) to Qenlo | Saves it as a memory, tagged with the app it came from. Shows what it may be replacing. |
+| **Share** | In any AI app, share an answer (or any text) to qenlo-memory | Saves it as a memory, tagged with the app it came from. Shows what it may be replacing. |
 | **Text selection** | Select text, then pick *Remember* or *Recall* from the menu | *Remember* saves the selection. *Recall* finds the matching memories and, where the box is editable, puts them back in your message. |
-| **Bubble** (opt-in) | Turn it on in Accessibility settings, after a screen that says exactly what it reads | A small pill shows only while an AI app is in front. Tap it and Qenlo reads what you've typed, shows the best memories with tick boxes, and adds the ones you pick to your message. |
+| **Bubble** (opt-in) | Turn it on in Accessibility settings, after a screen that says exactly what it reads | A small pill shows only while an AI app is in front. Tap it and qenlo-memory reads what you've typed, shows the best memories with tick boxes, and adds the ones you pick to your message. |
 | **Profile** | Open the Profile tab and tap *Copy and open* | Copies your "About me" memories as a short profile and opens that app, so you paste it into its custom instructions or saved info. |
 
 ### What can't be done, and why
 
 - **Reading your chats automatically.** Android doesn't give other apps that access, and OpenAI's terms forbid
   programmatic extraction of output. The app never scrapes a conversation.
-- **ChatGPT and Gemini calling Qenlo themselves (MCP).** ChatGPT only takes custom MCP servers on the web, not in its
+- **ChatGPT and Gemini calling qenlo-memory themselves (MCP).** ChatGPT only takes custom MCP servers on the web, not in its
   phone app. Gemini's custom apps are US-only for now. Claude does support custom connectors on its phone app, once
   added on the web, but that needs a hosted server: that's the separate qenlo-memory MCP server work, not this app.
 - **The bubble's limits.** It only reads the text box you're typing in, and only when you tap it. Some apps draw their
-  input box in a way accessibility can't edit; there Qenlo copies the memories so you can paste them. Gemini lives
+  input box in a way accessibility can't edit; there qenlo-memory copies the memories so you can paste them. Gemini lives
   inside the Google app on many phones, so the bubble also shows in Google Search.
 - **The text-selection menu** is drawn by each app. A few apps hide third-party actions from it; Share still works there.
 - Google Play requires a prominent disclosure and consent for an accessibility service like the bubble. The app has
@@ -34,7 +38,7 @@ gives every app. All of them start with a tap by you; nothing is logged in the b
 
 ## The memory engine
 
-`engine/` is a port of `src/qenlo/store.py` to plain Kotlin, so it runs on Android and its tests run on any JVM:
+`engine/` is a port of `src/qenlo_memory/store.py` to plain Kotlin, so it runs on Android and its tests run on any JVM:
 
 - **Recall**: the same three channels and weights as the desktop store. Meaning (cosine over the top 64, min-max
   scaled), exact words (SQLite FTS5's BM25 with the same Porter tokenizer, stop words and phrase matching), and a time

@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -207,12 +209,29 @@ private fun ProfileHost(onOpen: (Memory) -> Unit) {
         copy(ctx, profileText(about))
         Toast.makeText(ctx, "Copied. Paste it in ${r.app.personalization}.", Toast.LENGTH_LONG).show()
         r.installed?.let { Sources.launch(ctx, it) }
-    }, onOpen = onOpen)
+    }, onOpen = onOpen, onUpdates = { openUpdatePage(ctx, false) }, onSubscribe = { openUpdatePage(ctx, true) })
+}
+
+private const val REPO = "https://github.com/a3ro-dev/qenlo-memory"
+
+private fun openUpdatePage(ctx: Context, subscribe: Boolean) {
+    val url = if (subscribe) "obtainium://add/${Uri.encode(REPO)}" else "$REPO/releases"
+    val targets = if (subscribe) listOf("dev.imranr.obtainium", "dev.imranr.obtainium.fdroid") else listOf(null)
+    for (target in targets) {
+        try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(target))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the F-Droid edition if the standard Obtainium package is absent.
+        }
+    }
+    val message = if (subscribe) "Install Obtainium first or use View releases." else "No browser found."
+    Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
 }
 
 fun copy(ctx: Context, text: String) {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
-    cm.setPrimaryClip(ClipData.newPlainText("Qenlo", text))
+    cm.setPrimaryClip(ClipData.newPlainText("qenlo-memory", text))
 }
 
 fun bubbleEnabled(ctx: Context): Boolean {

@@ -84,6 +84,19 @@ class ScreensTest {
         sources = listOf("chatgpt" to 41, "you" to 19, "gemini" to 12, "claude" to 8, "perplexity" to 3),
         rows = sample.map { it to null })
 
+    @Test fun profileOffersBothUpdatePaths() {
+        var action = ""
+        compose.setContent {
+            QenloTheme(dark = false) {
+                ProfileScreen(emptyList(), emptyList(), {}, {}, { action = "apk" }, { action = "subscribe" })
+            }
+        }
+        compose.onNodeWithText("View releases").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("apk", action) }
+        compose.onNodeWithText("Add to Obtainium").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("subscribe", action) }
+    }
+
     @Test fun memories() = shot("1-memories") {
         Column { TopBar(Tab.MEMORIES) {}; MemoriesScreen(ui, "", {}, {}, {}) }
     }
@@ -125,13 +138,14 @@ class ScreensTest {
         Column {
             TopBar(Tab.PROFILE) {}
             ProfileScreen(listOf(sample[1], m(2, "Lives in Pune; works in IST, mornings are for deep work", "chatgpt", 40, Kind.LONG_TERM)),
-                Sources.apps.take(3).map { AppRow(it, it.packages[0]) }, {}, {})
+                Sources.apps.take(3).map { AppRow(it, it.packages[0]) }, {}, {}, {}, {})
         }
     }
 
     @Test fun allTabsStayVisibleAndClickable() {
         var selected by mutableStateOf(Tab.MEMORIES)
         compose.setContent { QenloTheme(dark = false) { TopBar(selected) { selected = it } } }
+        compose.onNodeWithText("qenlo-memory").assertIsDisplayed()
 
         for (tab in Tab.entries) {
             compose.onNodeWithText(tab.title).assertIsDisplayed().performClick()

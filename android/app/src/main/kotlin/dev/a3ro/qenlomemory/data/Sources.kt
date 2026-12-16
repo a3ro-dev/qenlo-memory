@@ -5,7 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 
 /**
- * The AI apps Qenlo knows by name. A memory's "agent" is the id here ("chatgpt"), the same field qenlo-memory on
+ * The AI apps qenlo-memory knows by name. A memory's "agent" is the id here ("chatgpt"), the same field qenlo-memory on
  * the desktop fills with "claude-code" or "codex", so the two stores read the same way.
  * Package names were checked against each app's Play Store listing on 13 Dec 2026.
  */

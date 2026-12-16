@@ -15,8 +15,11 @@ android {
         applicationId = "dev.a3ro.qenlomemory"
         minSdk = 26 // Android 8: variable fonts, isShowingHintText, java.time
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        val release = "0.6.0"
+        val (major, minor, patch) = release.split(".").map { it.toInt() }
+        require(major in 0..2099 && minor in 0..999 && patch in 0..999)
+        versionCode = major * 1_000_000 + minor * 1000 + patch
+        versionName = release
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // phones (arm64) and the emulator (x86_64); onnxruntime ships a native library per ABI
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -29,7 +32,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += "onnx" }
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }

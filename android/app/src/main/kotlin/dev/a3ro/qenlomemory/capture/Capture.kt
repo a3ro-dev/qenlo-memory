@@ -58,7 +58,7 @@ import dev.a3ro.qenlomemory.ui.copy
  * from the text.
  */
 
-/** the AI app that opened us, as a memory's agent id; "you" when it's not one Qenlo knows. */
+/** the AI app that opened us, as a memory's agent id; "you" when it's not one qenlo-memory knows. */
 fun Activity.sourceApp(): String {
     val pkg = callingPackage ?: referrer?.takeIf { it.scheme == "android-app" }?.host
     return Sources.byPackage(pkg)?.id ?: "you"
@@ -75,7 +75,7 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-/** Share to Qenlo: shared text becomes a memory, after you've seen and maybe edited it. */
+/** Share to qenlo-memory: shared text becomes a memory, after you've seen and maybe edited it. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

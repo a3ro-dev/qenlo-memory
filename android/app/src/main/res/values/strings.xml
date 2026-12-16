@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Qenlo</string>
-    <string name="share_label">Remember in Qenlo</string>
+    <string name="app_name">qenlo-memory</string>
+    <string name="share_label">Remember in qenlo-memory</string>
     <string name="remember_label">Remember</string>
     <string name="recall_label">Recall</string>
-    <string name="bubble_label">Qenlo bubble</string>
-    <string name="bubble_description">Shows a small Qenlo bubble while ChatGPT, Gemini, Claude or another listed AI app is open. When you tap it, Qenlo reads only the message you are typing, finds your related memories on this phone, and adds the ones you pick to your message. It never reads your chats, never sends anything, and nothing leaves your phone.</string>
+    <string name="bubble_label">qenlo-memory bubble</string>
+    <string name="bubble_description">Shows a small qenlo-memory bubble while ChatGPT, Gemini, Claude or another listed AI app is open. When you tap it, qenlo-memory reads only the message you are typing, finds your related memories on this phone, and adds the ones you pick to your message. It never reads your chats, never sends anything, and nothing leaves your phone.</string>
 </resources>

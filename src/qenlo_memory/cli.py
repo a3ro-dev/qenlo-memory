@@ -52,6 +52,8 @@ def serve() -> None:
     server.store = Store(HOME)
     server.key = key
     print(f"qenlo-memory listening on {URL}, home {HOME}", flush=True)
+    from .updates import background
+    background(HOME)
     server.serve_forever()
 
 
@@ -349,6 +351,15 @@ def run(argv: list[str] | None = None) -> None:
     lk = sub.add_parser("lookup", help="read a current key before using remember --expect")
     lk.add_argument("key")
     lk.add_argument("--project", default="")
+    from . import __version__
+    p.add_argument("--version", action="version", version=__version__)
+    updater = sub.add_parser("update", help="check GitHub and download a verified stable release")
+    updater.add_argument("--json", action="store_true", help="check only and print JSON")
+    modes = updater.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_const", dest="mode", const="check", help="check without downloading")
+    modes.add_argument("--enable", action="store_const", dest="mode", const="enable", help="download updates daily")
+    modes.add_argument("--disable", action="store_const", dest="mode", const="disable", help="turn off daily checks")
+    modes.add_argument("--apply", action="store_const", dest="mode", const="apply", help="install the verified uv tool update")
     sub.add_parser("stop", help="stop the daemon")
     m = sub.add_parser("models", help="embedding models; `models use <name>` switches and re-embeds")
     m.add_argument("action", nargs="?", choices=["use"])
@@ -372,6 +383,14 @@ def run(argv: list[str] | None = None) -> None:
     # a terminal gets the pretty version. agents pipe us, and they get the plain lines they parse.
     rows = look.memories if look.COLOR else show
 
+    if a.cmd == "update":
+        from .updates import update
+        if a.json and a.mode not in (None, "check"):
+            p.error("update --json is read-only")
+        return update(HOME, "check" if a.json else a.mode, stop, a.json)
+    if sys.stderr.isatty() and a.cmd not in ("serve", "hook", "mcp") and not getattr(a, "json", False):
+        from .updates import notice
+        notice(HOME)
     if a.cmd is None:
         print(look.welcome(call("stats")) if look.COLOR else p.format_help())
     elif a.cmd == "serve":

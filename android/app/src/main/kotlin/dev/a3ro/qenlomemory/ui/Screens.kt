@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,19 +42,20 @@ import dev.a3ro.qenlomemory.engine.Saved
 
 enum class Tab(val title: String) { MEMORIES("Memories"), APPS("Apps"), PROFILE("Profile") }
 
-/** the shell: the mark and name, then the three destinations, in one 48dp bar. */
+/** Keep navigation reachable on narrow screens and at larger font sizes. */
 @Composable
 fun TopBar(tab: Tab, onTab: (Tab) -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Mark()
             Spacer(Modifier.width(8.dp))
-            Text("Qenlo", style = Type.strong, color = Q.c.ink)
-            Spacer(Modifier.weight(1f))
+            Text("qenlo-memory", style = Type.strong, color = Q.c.ink)
+        }
+        Row(Modifier.fillMaxWidth()) {
             Tab.entries.forEach { t ->
                 val on = t == tab
-                Box(Modifier.height(48.dp).clickable { onTab(t) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(t.title, style = Type.small.copy(fontWeight = if (on) Type.strong.fontWeight else null),
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onTab(t) }, contentAlignment = Alignment.Center) {
+                    Text(t.title, Modifier.padding(vertical = 8.dp), style = Type.small.copy(fontWeight = if (on) Type.strong.fontWeight else null),
                         color = if (on) Q.c.ink else Q.c.inkSoft)
                     if (on) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
                         Box(Modifier.fillMaxWidth().height(2.dp).background(Q.c.accent))
@@ -107,7 +109,7 @@ fun MemoriesScreen(ui: MemoriesUi, query: String, onQuery: (String) -> Unit, onO
         when {
             !ui.ready -> item { Empty("Loading the on-device model.") }
             ui.total == 0 -> item {
-                Empty("Nothing saved yet. Share a reply from ChatGPT or Gemini to Qenlo, select text in any app and tap " +
+                Empty("Nothing saved yet. Share a reply from ChatGPT or Gemini to qenlo-memory, select text in any app and tap " +
                     "Remember, or write one with New.")
             }
             ui.rows.isEmpty() -> item { Empty("No memory matches \"$query\".") }
@@ -260,7 +262,7 @@ fun AppsScreen(rows: List<AppRow>, bubbleOn: Boolean, onBubble: () -> Unit, onOp
         Column(Modifier.padding(20.dp)) {
             Label("Ways in, for every app above")
             Spacer(Modifier.height(10.dp))
-            Way("Share", "Share a reply or your own message to Qenlo from the app's share menu. It is saved with the app's name.")
+            Way("Share", "Share a reply or your own message to qenlo-memory from the app's share menu. It is saved with the app's name.")
             Way("Select text", "Select text, then Remember or Recall in the menu. Recall adds what you picked to the text " +
                 "you're writing. Some apps don't show these menu items.")
             Way("Bubble", "A small bubble over the AI apps. Tap it while typing to add your related memories to the message.")
@@ -272,7 +274,7 @@ fun AppsScreen(rows: List<AppRow>, bubbleOn: Boolean, onBubble: () -> Unit, onOp
             Spacer(Modifier.height(24.dp))
             Label("Direct connection")
             Spacer(Modifier.height(8.dp))
-            Text("An app can only read Qenlo by itself through a memory server it connects to (MCP). Claude's phone app can " +
+            Text("An app can only read qenlo-memory by itself through a memory server it connects to (MCP). Claude's phone app can " +
                 "use one you add on claude.ai. ChatGPT adds them on the web only, and Gemini only in the US. That server " +
                 "isn't online yet, so for now the three ways above are how memories move.", style = Type.small, color = Q.c.inkSoft)
         }
@@ -303,7 +305,7 @@ fun BubbleDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
             "Never" to "Reads your chats or other apps, sends anything, or taps for you. Nothing leaves this phone.",
         ))
         Spacer(Modifier.height(20.dp))
-        Text("Next, Android's Accessibility settings open. Find Qenlo bubble there and turn it on. You can turn it off there at any time.",
+        Text("Next, Android's Accessibility settings open. Find qenlo-memory bubble there and turn it on. You can turn it off there at any time.",
             style = Type.small, color = Q.c.inkSoft)
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -316,7 +318,8 @@ fun BubbleDisclosure(onAgree: () -> Unit, onCancel: () -> Unit) {
 // ------------------------------------------------------------------ Profile: "what do my AI apps know about me?"
 
 @Composable
-fun ProfileScreen(about: List<Memory>, apps: List<AppRow>, onCopy: (AppRow) -> Unit, onOpen: (Memory) -> Unit) {
+fun ProfileScreen(about: List<Memory>, apps: List<AppRow>, onCopy: (AppRow) -> Unit, onOpen: (Memory) -> Unit,
+                  onUpdates: () -> Unit, onSubscribe: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("Profile", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Type.title, color = Q.c.ink)
         Spacer(Modifier.height(6.dp))
@@ -338,7 +341,18 @@ fun ProfileScreen(about: List<Memory>, apps: List<AppRow>, onCopy: (AppRow) -> U
                 }
                 QuietButton("Copy and open", { onCopy(r) })
             }
-        } ?: Empty("None of the AI apps Qenlo knows is installed.")
+        } ?: Empty("No supported AI apps found on this phone.")
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Label("Updates · qenlo-memory " + dev.a3ro.qenlomemory.BuildConfig.VERSION_NAME)
+            Spacer(Modifier.height(6.dp))
+            Text("Download the APK from GitHub or use Obtainium for update alerts. Your memories stay on this phone.",
+                style = Type.small, color = Q.c.inkSoft)
+            Spacer(Modifier.height(12.dp))
+            QuietButton("View releases", onUpdates)
+            Spacer(Modifier.height(8.dp))
+            QuietButton("Add to Obtainium", onSubscribe)
+        }
         Spacer(Modifier.height(32.dp))
     }
 }

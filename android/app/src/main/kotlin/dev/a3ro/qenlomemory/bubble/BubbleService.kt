@@ -86,7 +86,7 @@ class BubbleService : AccessibilityService() {
             typeface = font(600)
             setPadding(dp(14), dp(9), dp(14), dp(9))
             background = round(INK, dp(18).toFloat())
-            contentDescription = "Recall from Qenlo"
+            contentDescription = "Recall from qenlo-memory"
             setOnClickListener { recall() }
         }
         wm.addView(view, params(Gravity.END or Gravity.CENTER_VERTICAL, focusable = false).apply { x = dp(8) })
@@ -125,7 +125,7 @@ class BubbleService : AccessibilityService() {
         val box = messageBox()
         val query = box?.let(::typed).orEmpty().trim()
         if (box == null || query.isEmpty()) {
-            showPanel(listOf(note("Type your question in the message box first, then tap Qenlo again.")), null)
+            showPanel(listOf(note("Type your question in the message box first, then tap qenlo-memory again.")), null)
             return
         }
         showPanel(listOf(note("Looking through your memories.")), null)

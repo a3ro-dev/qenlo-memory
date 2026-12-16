@@ -38,6 +38,8 @@ run these in your shell. they talk to a small local daemon that starts itself.
 | `qenlo-memory recent [-n 20] [--kind K] [--agent A] [--project P]` | newest first. good for "what was i doing" and catching up after another agent |
 | `qenlo-memory forget <id>` | delete a memory that is wrong or stale. it's gone for good |
 
+For an update request, use `qenlo-memory --version` locally or `qenlo-memory update --check --json` to check GitHub without changing the installation. Skip network checks during normal recall. Only enable downloads or apply a release when the user requests it.
+
 Add `--json` to recall, recent, lookup, remember, history, review, pending, confirm, changes, check, forget, stats or facets for scripting. Empty lists are `[]`. A missing key is `null`. Check the exit code before parsing. If attribution defaults to cli, set `QENLO_MEMORY_AGENT` to the harness name.
 
 The MCP tools cover the same memory operations. For context, lookup and remember, omit project to use the local repo or pass an empty string for global scope. On a remote server, pass the actual project name. For disputed notes call `confirm(id=<old>, expect=<newer>)` only after reviewing both. Pass filters such as `project` and `kind` as named tool arguments. Use the CLI if you need to override the agent name when saving a memory.
