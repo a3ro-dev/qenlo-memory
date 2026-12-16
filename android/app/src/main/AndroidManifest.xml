@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No INTERNET permission: memories, the model and search all stay on the phone. -->
+
+    <!-- Package visibility: which AI apps are installed, so the Apps screen can say so and open them.
+         Without this list Android 11+ hides other apps from us. -->
+    <queries>
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="com.microsoft.copilot" />
+        <package android:name="com.microsoft.office.officehubrow" />
+        <package android:name="com.facebook.stella" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="ai.x.grok" />
+        <package android:name="ai.mistral.chat" />
+    </queries>
+
+    <application
+        android:name=".QenloApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Qenlo">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 1. Share sheet: share a reply or your own text from any app, and it is saved. -->
+        <activity
+            android:name=".capture.ShareActivity"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:theme="@style/Theme.Qenlo.Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- 2. Text selection menu: select text in an app, then "Remember" or "Recall". -->
+        <activity
+            android:name=".capture.RememberTextActivity"
+            android:exported="true"
+            android:label="@string/remember_label"
+            android:theme="@style/Theme.Qenlo.Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".capture.RecallTextActivity"
+            android:exported="true"
+            android:label="@string/recall_label"
+            android:theme="@style/Theme.Qenlo.Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- 3. The bubble, off until you turn it on in Accessibility settings after reading what it does. -->
+        <service
+            android:name=".bubble.BubbleService"
+            android:exported="false"
+            android:label="@string/bubble_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/bubble_service" />
+        </service>
+    </application>
+</manifest>
