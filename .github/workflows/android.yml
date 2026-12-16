@@ -49,7 +49,7 @@ jobs:
 
       - name: Python's vectors for the embedding parity test, on this machine
         run: |
-          pip install onnxruntime==1.32.0 numpy tokenizers
+          pip install onnxruntime==1.32.0 numpy tokenizers==0.23.3
           python scripts/reference_vectors.py --model app/src/main/assets/model --out build/reference-vectors.json
       - name: Engine tests (parity with the Python store, real embeddings)
         run: ./gradlew :engine:test --no-daemon

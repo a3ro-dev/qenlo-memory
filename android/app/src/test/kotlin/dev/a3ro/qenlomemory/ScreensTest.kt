@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -150,7 +151,7 @@ class ScreensTest {
         }
 
         compose.onNode(hasSetTextAction()).performTextInput((1..12).joinToString("\n") { "Line $it" })
-        compose.onNodeWithText("Remember").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Remember").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(canceled) }
     }

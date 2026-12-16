@@ -5,3 +5,5 @@ local.properties
 .idea/
 # made by scripts/prepare_model.py
 app/src/main/assets/model/
+
+.kotlin/
