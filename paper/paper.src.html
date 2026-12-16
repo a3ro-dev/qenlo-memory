@@ -25,15 +25,17 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: #fff; color: var(--ink); font-family: var(--serif); font-size: 18px; line-height: 1.6; }
-main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
-a { color: var(--blue-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-p { margin: 0 0 1rem; hyphens: auto; }
-h1 { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; }
-h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin: 2.75rem 0 0.75rem; letter-spacing: -0.005em; }
-h3 { font-family: var(--sans); font-weight: 600; font-size: 0.98rem; margin: 2rem 0 0.5rem; }
+body { margin: 0; background: #fff; color: var(--ink); font-family: var(--serif); font-size: 18px; line-height: 1.65; }
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+a { color: var(--blue-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; overflow-wrap: break-word; }
+p { margin: 0 0 1.05rem; hyphens: auto; text-wrap: pretty; overflow-wrap: break-word; }
+li { text-wrap: pretty; }
+h1 { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; text-wrap: balance; }
+h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin: 2.75rem 0 0.75rem; letter-spacing: -0.005em; text-wrap: balance; }
+h3 { font-family: var(--sans); font-weight: 600; font-size: 0.98rem; margin: 2rem 0 0.5rem; text-wrap: balance; }
+.nw { white-space: nowrap; }
 h2 .num, h3 .num { color: var(--ink3); font-weight: 500; margin-right: 0.5em; }
-code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); padding: 0.05em 0.3em; border-radius: 3px; }
+code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .kicker { font-family: var(--sans); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink3); margin-bottom: 0.75rem; }
 .byline { font-family: var(--sans); font-size: 0.9rem; color: var(--ink2); margin-bottom: 0.4rem; }
 .links { font-family: var(--sans); font-size: 0.88rem; margin: 0.75rem 0 2rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
@@ -46,17 +48,19 @@ ol.questions b { display: inline-block; width: 2.6rem; text-indent: 0; font-fami
 ol.findings li { margin-bottom: 0.7rem; }
 figure { margin: 2rem 0 2.25rem; }
 figure img { display: block; width: 100%; height: auto; }
-figcaption, .caption { font-family: var(--sans); font-size: 0.82rem; line-height: 1.5; color: var(--ink2); margin-top: 0.75rem; }
+figcaption, .caption { font-family: var(--sans); font-size: 0.82rem; line-height: 1.5; color: var(--ink2); margin-top: 0.75rem; text-wrap: pretty; }
 figcaption b, .caption b { color: var(--ink); font-weight: 600; }
 @media (min-width: 1000px) {
   figure.wide { margin-left: -6rem; margin-right: -6rem; }
   figure.wide figcaption { padding: 0 6rem; }
 }
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0.5rem 0 0.25rem; }
-table { border-collapse: collapse; font-family: var(--sans); font-size: 0.8rem; line-height: 1.35; width: 100%; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; font-family: var(--sans); font-size: 0.8rem; line-height: 1.4; width: 100%; font-variant-numeric: tabular-nums; }
 table.wide { min-width: 44rem; }
-th { text-align: left; font-weight: 600; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: bottom; }
-td { border-bottom: 1px solid var(--rule); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: top; }
+th { text-align: left; font-weight: 600; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.75rem 0.4rem 0; vertical-align: bottom; }
+td { border-bottom: 1px solid var(--rule); padding: 0.42rem 0.75rem 0.42rem 0; vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+thead { display: table-header-group; }
 th.num, td.num { text-align: right; white-space: nowrap; }
 td.best { text-decoration: underline; text-decoration-color: #aaa; text-underline-offset: 2px; }
 tr.total td { border-top: 1.5px solid var(--ink); font-weight: 600; }
@@ -78,30 +82,37 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
   @page { size: A4; margin: 17mm 16mm 18mm; }
   body { font-size: 10.2pt; line-height: 1.45; }
   main { max-width: none; padding: 0; }
+  p { margin-bottom: 0.85rem; }
   h1 { font-size: 19pt; }
   h2 { font-size: 11.5pt; margin-top: 18pt; break-after: avoid; }
   h3 { font-size: 10pt; break-after: avoid; }
-  figure, .tablebox { break-inside: avoid; margin: 12pt 0 14pt; }
+  p, li { orphans: 2; widows: 2; }
+  figure { break-inside: avoid; margin: 12pt 0 14pt; }
+  .tablebox { break-inside: avoid; margin: 12pt 0 14pt; }
   .tablebox.split { break-inside: auto; }
+  .tablebox .caption { break-after: avoid; }
   tr { break-inside: avoid; }
+  ol.refs li { break-inside: avoid; }
   figure.wide { margin-left: 0; margin-right: 0; }
   figure.wide figcaption { padding: 0; }
   figcaption, .caption { font-size: 8pt; }
-  table { font-size: 7.6pt; }
+  table { font-size: 7.4pt; }
+  th, td { padding-top: 0.24rem; padding-bottom: 0.24rem; }
   table.wide { min-width: 0; font-size: 6.8pt; }
   .table-wrap { overflow: visible; }
+  thead { display: table-header-group; }
   .links { display: none; }
   a { color: inherit; text-decoration: none; }
   .appendix { break-before: page; }
 }
-.note { font-family: var(--sans); font-size: 0.86rem; line-height: 1.55; background: var(--soft); border-left: 3px solid var(--blue); padding: 0.8rem 1rem; margin: 1.75rem 0; }
+.note { font-family: var(--sans); font-size: 0.86rem; line-height: 1.55; background: var(--soft); border-left: 3px solid var(--blue); border-radius: 4px; padding: 0.8rem 1rem; margin: 1.75rem 0; text-wrap: pretty; }
 </style>
 <body>
 <main>
 
 <div class="kicker">Benchmark report · December 2026</div>
 <h1>LLM-free memory retrieval for coding agents: a benchmark of qenlo-memory</h1>
-<div class="byline">a3ro-dev · qenlo-memory project</div>
+<div class="byline">Akshat Singh Kushwaha (a3ro-dev) · qenlo-memory project</div>
 <div class="byline">Measured 11 and 12 December 2026, with one older row noted in Section 2.5 · Revised text, original measurements</div>
 <div class="links">
   <a href="qenlo-memory-benchmark-paper.pdf">PDF</a>
@@ -114,7 +125,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <section class="abstract">
 <h2>Abstract</h2>
 <p>When a question draws on three earlier conversations, finding one of them may give an agent only part of the answer. We tested how often qenlo-memory retrieved every session a question needed. On the 470 answerable questions in the cleaned LongMemEval-S dataset, the ranker with bge-small found all the evidence in the first five sessions 92.34% of the time. It found at least one relevant session 98.94% of the time.</p>
-<p>We also tested 1,536 LoCoMo questions. With bge-base, the first five sessions contained at least one relevant session for 91.34% of questions. Across the two datasets, we compared seven retrieval metrics with published results from six systems. We led by about 1.7 percentage points on both measures of complete retrieval, trailed by 0.76 points on LoCoMo hit@5 and came within half a point on the other four. The systems used different embedding models and sometimes different dataset releases. We scored retrieval alone, without a language model reading or judging answers.</p>
+<p>We also tested 1,536 LoCoMo questions. With bge-base, the first five sessions contained at least one relevant session for 91.34% of questions. Across the two datasets, we compared seven retrieval metrics with published results from six systems. qenlo-memory led by about 1.7 percentage points on both measures of complete retrieval, trailed by 0.76 points on LoCoMo hit@5 and came within half a point on the other four. The systems used different embedding models and sometimes different dataset releases. We scored retrieval alone, without a language model reading or judging answers.</p>
 </section>
 
 <p class="note">qenlo-memory stores vectors in Qenlo, an embedded database, and exposes recall through a command-line tool, an MCP server and agent hooks. The database's speed measurements appear in <a href="https://a3ro-dev.github.io/qenlo/paper/">a separate paper</a>.</p>
@@ -127,7 +138,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <li><b>Q2.</b> Which parts of the ranker account for its score?</li>
 <li><b>Q3.</b> Which kinds of question does it still get wrong?</li>
 </ol>
-<p>The author of qenlo-memory ran the experiments reported here. We took the other systems' scores from their published reports.</p>
+<p>Akshat Singh Kushwaha ran the experiments reported here. The other systems' scores are taken from their published reports.</p>
 
 <figure class="wide">
 <div class="scroll"><img src="figures/fig1-gaps.svg" alt="Dot plot of qenlo-memory's score minus each published system's score on seven metrics. qenlo-memory is about 1.7 points ahead of alirng/recall on R_all@5 and R_all@10, within half a point of the best on four metrics, and 0.76 points behind alirng/recall on LoCoMo hit@5."></div>
@@ -144,14 +155,14 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p>For LongMemEval-S, R_any@5 is the share of questions with at least one evidence session in the top 5, and R_all@k the share with every evidence session in the top k. For LoCoMo, hit@k is the share with at least one evidence session in the top k, and recall@5 the average share of evidence sessions found in the top 5. NDCG@10 <a href="#r5">[5]</a> rewards evidence near the top of the list. All scores are percentages. R_all is the strictest, because a question whose answer spans three sessions only counts when all three come back.</p>
 
 <h3>2.3 The shipped ranker</h3>
-<p>qenlo-memory's <code>Store.recall</code> combines three channels. A vector channel takes the 64 turns closest to the question by cosine similarity. A lexical channel takes the 64 best BM25 <a href="#r3">[3]</a> matches. A time channel adds up to 20 turns from the time window the question points to, when it points to one. Vector and time scores are min-max scaled. BM25 scores are divided by the best one when the best is above one and left as they are otherwise, so a question with only weak word matches gets a small lexical score. The three are summed with weights of one half, one half and one quarter. In the code this ranker is <code>recall_prod</code>.</p>
-<p>Embeddings are computed on the CPU with ONNX Runtime from four open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M, bge-base-en-v1.5 with 110M and snowflake-arctic-embed-s with 33M. The last is the store's default embedder, the same weights that ollama serves as snowflake-arctic-embed:33m. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo. Tables 1 and 2 show the other embedders, the default included.</p>
+<p>qenlo-memory's <code>Store.recall</code> combines three channels. A vector channel takes the 64 turns closest to the question by cosine similarity. A lexical channel takes the 64 best BM25 <a href="#r3">[3]</a> matches. A time channel adds up to 20 turns from the time window the question points to, when it points to one. Vector and time scores are min-max scaled. When the best BM25 score is above one, the BM25 scores are divided by it; otherwise they are left unchanged, so a question with only weak word matches gets a small lexical score. The three are summed with weights of one half, one half and one quarter. In the code this ranker is <code>recall_prod</code>.</p>
+<p>Embeddings are computed on the CPU with ONNX Runtime from four open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M, bge-base-en-v1.5 with 110M and snowflake-arctic-embed-s with 33M. The last is the store's default embedder, the same weights that Ollama serves as snowflake-arctic-embed:33m. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo. Tables 1 and 2 show the other embedders, the default included.</p>
 
 <h3>2.4 What we compare against</h3>
 <p>We found comparable results for mnemoteca, alirng/recall, dig, MemPalace and EdgeMem. EdgeMem also reports results for MemGAS. Most used the original LongMemEval-S file. Their embedding models varied, and mnemoteca used a newer model than any we tested. Table 3 counts gaps under half a percentage point as ties. That cutoff is a reporting convention. Differences in setup could also explain larger gaps.</p>
 
 <h3>2.5 Machine and runs</h3>
-<p>We ran the benchmarks on a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Table 1 includes one earlier measurement. On 15 November 2026, we ran the 0.4 ranker on LongMemEval-S with the default embedder served by Ollama on a laptop with an RTX 4050. Each row represents one run.</p>
+<p>We ran the benchmarks on a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Table 1 includes one earlier measurement. On 15 November 2026, we ran the 0.4 ranker on LongMemEval-S with the default embedder served by Ollama on a laptop with an RTX 4050. Each row is one run.</p>
 
 <h2><span class="num">3</span>Results</h2>
 <h3>3.1 Q1: compared with published systems</h3>
@@ -171,7 +182,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class="caption"><b>Table 3.</b> Each metric against the best published number. A gap of less than half a point either way is read as a tie.</div>
 <!--TABLE:gaps-->
 </div>
-<p>The rows labeled <em>benchmark-only variant</em> use a different way to scale BM25. This variant, <code>time_interp_64</code>, scored 99.15 on R_any@5 and 95.04 on NDCG@10 on LongMemEval-S. Both results fall within half a point of mnemoteca's 99.2 and 94.9. We use the production ranker for the comparisons in Table 3.</p>
+<p>The rows labeled <em>benchmark-only variant</em> use a different BM25 scaling method. This variant, <code>time_interp_64</code>, scored 99.15 on R_any@5 and 95.04 on NDCG@10 on LongMemEval-S. Both results fall within half a point of mnemoteca's 99.2 and 94.9. We use the production ranker for the comparisons in Table 3.</p>
 
 <h3>3.2 Q2: which parts matter</h3>
 <p>We measured each change with MiniLM, the smallest embedder in the study (Figure 2). On LoCoMo, vectors alone found an evidence session in the top five for 71.9% of questions. Adding BM25 through rank fusion <a href="#r8">[8]</a> raised hit@5 to 84.0%. In the next run we changed two things together. We combined weighted scores and added the time channel. Hit@5 rose to 88.4%, so this run cannot tell us how much each change contributed. The production settings raised it to 89.3%.</p>

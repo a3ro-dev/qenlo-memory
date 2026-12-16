@@ -9,6 +9,7 @@ serves it at /qenlo-memory/paper/.
 
 import json
 import pathlib
+import re
 
 import matplotlib
 
@@ -245,6 +246,23 @@ def html_table(head, rows):
     return f'<div class="table-wrap"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
+KEEP_TOGETHER = ("snowflake-arctic-embed:33m", "snowflake-arctic-embed-s", "all-MiniLM-L6-v2",
+                 "bge-small-en-v1.5", "bge-base-en-v1.5", "LongMemEval-S", "qenlo-memory", "LLM-free", "long-term")
+
+
+def keep_together(html):
+    """Wrap product and model names in nowrap spans so they do not split at hyphens."""
+    def wrap(chunk):
+        for name in KEEP_TOGETHER:
+            chunk = chunk.replace(name, f'<span class="nw">{name}</span>')
+        return chunk
+
+    head, body = html.split("<body>", 1)
+    body, tail = body.split("</body>", 1)
+    parts = re.split(r"(<[^>]+>)", body)
+    return head + "<body>" + "".join(p if p.startswith("<") else wrap(p) for p in parts) + "</body>" + tail
+
+
 def main():
     style()
     fig_gap()
@@ -253,6 +271,7 @@ def main():
     src = (ROOT / "paper/paper.src.html").read_text(encoding="utf-8")  # the template is required
     for key, fn in (("lme", table_lme), ("locomo", table_locomo), ("gaps", table_gaps)):
         src = src.replace(f"<!--TABLE:{key}-->", fn())
+    src = keep_together(src)
     (OUT / "index.html").write_text(src, encoding="utf-8")
     ahead = sum(c["gap"] >= TIE for c in CMP)
     behind = sum(c["gap"] <= -TIE for c in CMP)
