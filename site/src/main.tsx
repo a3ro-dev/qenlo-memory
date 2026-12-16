@@ -161,7 +161,7 @@ function typed(el: HTMLElement, script: ConsoleLine[], delay = 0) {
 
 island("console-codex", (el) => {
   const lines = typed(el, [
-    { text: '$ qenlo-memory remember "release: tag, run sdk-release.yml, verify SHA256SUMS" --kind procedural' },
+    { text: '$ qenlo-memory remember "release: tag, run sdk-release.yml, verify SHA256SUMS" --kind procedural --project .' },
     { text: "remembered #41", level: "success" },
   ])
   return <DitherConsole title="codex" lines={lines()} class="h-44" />
@@ -171,7 +171,7 @@ island("console-claude", (el) => {
   const lines = typed(
     el,
     [
-      { text: '$ qenlo-memory recall "how do we release qenlo"' },
+      { text: '$ qenlo-memory recall "how do we release qenlo" --project .' },
       { text: "#41 procedural | by codex | 2026-11-15 15:12 | qenlo", level: "success" },
       { text: "release: tag, run sdk-release.yml, verify SHA256SUMS" },
     ],

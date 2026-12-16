@@ -28,7 +28,7 @@ the script installs [uv](https://docs.astral.sh/uv/) if you don't have it, insta
 
 qenlo publishes wheels for windows x64, linux x86_64 and apple silicon macs. intel macs and linux arm aren't covered yet.
 
-then restart your agents. run the same line again to upgrade. the upgrade rewrites the brain, and every agent sees it through its links. on windows it stops the running copies of the MCP server first, because windows won't replace files that are in use.
+then restart your agents. updates are manual. run the same line again on each machine to fetch the current `main` branch and refresh the agent instructions, then restart your agents. verify the new CLI with `qenlo-memory context --help`. on windows it stops the running copies of the MCP server first, because windows won't replace files that are in use.
 
 ## pick up another agent’s work
 
@@ -71,7 +71,7 @@ For agents without a shell, use the MCP tools `context`, `facets`, `recall` and 
 
 files that are only ours are links into the brain. files you write in too (`AGENTS.md`, `GEMINI.md`...) get a short marked block that points at the brain instead, because a link would take the whole file. directories are symlinks, or junctions on windows, which need no admin. file links need developer mode on windows; without it you get a copy that the next install refreshes.
 
-claude code and gemini cli get `qenlo-memory` added to their shell allowlist, so recalls don't ask for permission. codex keeps the MCP server even without `--mcp`: its sandbox blocks network by default, and the CLI reaches the daemon over localhost. running `install` without `--mcp` takes the old MCP entries out of every other agent.
+claude code and gemini cli get `qenlo-memory` added to their shell allowlist, so recalls don't ask for permission. codex keeps the MCP server even without `--mcp`: its sandbox blocks network by default, and the CLI reaches the daemon over localhost. running `install` without `--mcp` preserves existing MCP entries, including custom servers.
 
 it only touches agents whose config directory already exists.
 

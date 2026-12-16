@@ -47,7 +47,7 @@
 
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="hero-copy">
-    <p class="ver">0.5.2, apache-2.0</p>
+    <p class="ver">apache-2.0 · <a href="#handoff">new on main</a> · <a href="#install">upgrade</a></p>
     <h1 id="hero-title">one memory for every coding agent you run</h1>
     <p class="lede">i use claude code, codex, cursor, gemini cli and copilot, and every one of them used to start from zero. <span class="hi">qenlo-memory is one local store they all read and write,</span> so a fix codex found yesterday shows up in claude code today, labeled by codex.</p>
     <div class="install-slot" data-island="install-hero">
@@ -64,25 +64,45 @@
 
 <section class="band" aria-labelledby="why-title">
   <div class="sec-head">
-    <h2 id="why-title">the same thing, explained once per agent</h2>
-    <p>every session starts knowing nothing, and none of my agents knew what the others had figured out an hour ago. so the release steps, the preferences and the <q>no, we tried that</q> got explained again and again. that's fine the first time i guess, it gets old by the fifth.</p>
+    <h2 id="why-title">pick up where another agent left off</h2>
+    <p>say codex figures out the release steps. two hours later you open claude code in a different worktree of the same repo. both agents can find the same note with <code>--project .</code>.</p>
   </div>
   <div class="pair">
     <figure>
       <div class="console" data-island="console-codex">
-        <pre class="fallback"><code>$ qenlo-memory remember "release: tag, run sdk-release.yml, verify SHA256SUMS" --kind procedural
+        <pre class="fallback"><code>$ qenlo-memory remember "release: tag, run sdk-release.yml, verify SHA256SUMS" --kind procedural --project .
 remembered #41</code></pre>
       </div>
       <figcaption>codex, 3:12 pm, writes down how a release goes</figcaption>
     </figure>
     <figure>
       <div class="console" data-island="console-claude">
-        <pre class="fallback"><code>$ qenlo-memory recall "how do we release qenlo"
+        <pre class="fallback"><code>$ qenlo-memory recall "how do we release qenlo" --project .
 #41 procedural | by codex | 2026-11-15 15:12 | qenlo | release: tag, run sdk-release.yml, verify SHA256SUMS</code></pre>
       </div>
-      <figcaption>claude code, two hours later, never asked</figcaption>
+      <figcaption>claude code finds the note and sees who wrote it</figcaption>
     </figure>
   </div>
+</section>
+
+<section class="band" id="handoff" aria-labelledby="handoff-title">
+  <div class="sec-head">
+    <h2 id="handoff-title">a handoff in 2,000 characters</h2>
+    <p>give <code>context</code> a task and a character budget. it gathers matching notes, recent project work and saved preferences. each memory appears once. tentative and disputed notes stay out of the brief.</p>
+  </div>
+  <div class="cols">
+    <div>
+      <h3>start in any folder of the repo</h3>
+      <pre class="code"><code>qenlo-memory context "prepare the release" --project . --budget 2000</code></pre>
+      <p class="note">the dot finds the repo name, even in a linked worktree. use <code>qenlo-memory facets</code> to see which projects, agents and memory types are available.</p>
+    </div>
+    <div>
+      <h3>check a shared value before changing it</h3>
+      <pre class="code"><code>qenlo-memory lookup staging.db.port --project . --json</code></pre>
+      <p class="note">if the result has id 41, save the new value with <code>--key staging.db.port --project . --expect 41</code>. if someone changed it first, the write stops so you can check their version.</p>
+    </div>
+  </div>
+  <p class="note"><a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/docs/integration.md">see all ten workflow changes and their tests</a></p>
 </section>
 
 <div class="plate" data-island="plate-1" aria-hidden="true"></div>
@@ -114,8 +134,8 @@ remembered #41</code></pre>
       <p>a 22m or 33m embedding model is small enough to run on a laptop cpu, and small enough to blur exactly the things agents remember: names, ports, versions, paths. so recall adds three scores.</p>
       <dl class="channels">
         <div><dt>meaning</dt><dd>the query's embedding against every current memory, exact search in qenlo, no approximate index.</dd></div>
-        <div><dt>words</dt><dd>bm25 over sqlite's fts5, which ships with python. it only counts as far as its best hit is real evidence.</dd></div>
-        <div><dt>time</dt><dd><q>last week</q> or <q>in september</q> becomes a timestamp window and a second dense search inside it.</dd></div>
+        <div><dt>words</dt><dd>sqlite ranks matching words with bm25. project and agent filters apply before the keyword result limit, so other repos can’t crowd out a match.</dd></div>
+        <div><dt>time</dt><dd><q>last friday</q>, <q>last weekend</q> or <q>in september</q> becomes a timestamp window and a second dense search inside it.</dd></div>
       </dl>
       <p class="formula"><code>0.5 · meaning + 0.5 · words + 0.25 · time</code></p>
       <p>that recipe came out of a closed-loop study of about sixty memory papers. LoCoMo facts recall@5 went from 51.3 to 58.7, and a recency bonus, the obvious other idea, made things worse.</p>
@@ -320,8 +340,8 @@ $ qenlo-memory recall "daemon port"
 
 <section class="band install" id="install" aria-labelledby="install-title">
   <div class="sec-head">
-    <h2 id="install-title">install it in one line</h2>
-    <p>the script installs <a href="https://docs.astral.sh/uv/">uv</a> if you don't have it, installs the cli, then <code>qenlo-memory install</code> sets up ollama, pulls the embedding model and wires every agent it finds. then restart your agents. run the same line again to upgrade.</p>
+    <h2 id="install-title">install or upgrade</h2>
+    <p>the desktop installer gets the latest code from <code>main</code>, sets up ollama and connects your agents. <strong>updates are manual.</strong> run the same command again on each machine, then restart your agents. check for the new commands with <code>qenlo-memory context --help</code>.</p>
   </div>
   <div class="install-slot wide" data-island="install-main">
     <pre class="fallback"><code># mac and linux
@@ -333,9 +353,9 @@ irm https://raw.githubusercontent.com/a3ro-dev/qenlo-memory/main/install.ps1 | i
   <div class="cols">
     <div>
       <h3>then, from any agent or your own shell</h3>
-<pre class="code"><code>qenlo-memory recall "how do we release qenlo"
-qenlo-memory recent -n 10 --agent codex
-qenlo-memory remember "staging moved to 6543" --key staging.db.port
+<pre class="code"><code>qenlo-memory context "prepare the release" --project .
+qenlo-memory recall "last friday" --project . --json
+qenlo-memory pending --project .
 qenlo-memory review
 qenlo-memory export &gt; memories.jsonl
 qenlo-memory stats</code></pre>
@@ -345,9 +365,9 @@ qenlo-memory stats</code></pre>
       <ul class="plain">
         <li>runs on windows x64, linux x86_64 and apple silicon. intel macs and linux arm aren't covered yet.</li>
         <li><code>qenlo-memory install --dry-run</code> shows every file it would touch without writing anything.</li>
-        <li>it's local and single-user. the daemon only listens on 127.0.0.1 and wants a token from your home folder.</li>
+        <li>the desktop daemon listens on 127.0.0.1. to share a store across machines, <a href="https://github.com/a3ro-dev/qenlo-memory/blob/main/docs/deploy.md">host the mcp server</a> with a separate key for each tenant.</li>
         <li>secret redaction is a regex for common key formats. it's a seatbelt, not a guarantee.</li>
-          <li><code>import</code> reads a mem0 export too, if you're moving over.</li>
+        <li>the separate <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/android">android app</a> stores memories on your phone. share or select text to save it. the app works offline and keeps its own store.</li>
         <li>the conflict check is a flag, not a ruling. it misses contradictions stated in other words, and nothing blocks an agent from acting on a stored decision unless you wire <code>check</code> into ci or a hook yourself.</li>
       </ul>
     </div>
