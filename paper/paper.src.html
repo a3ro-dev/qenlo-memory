@@ -102,7 +102,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class="kicker">Benchmark report · December 2026</div>
 <h1>LLM-free memory retrieval for coding agents: a benchmark of qenlo-memory</h1>
 <div class="byline">a3ro-dev · qenlo-memory project</div>
-<div class="byline">Measured 11 and 12 December 2026, with one older row noted in Section 2.5 · Version 1</div>
+<div class="byline">Measured 11 and 12 December 2026, with one older row noted in Section 2.5 · Revised text, original measurements</div>
 <div class="links">
   <a href="qenlo-memory-benchmark-paper.pdf">PDF</a>
   <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research/src">Scripts</a>
@@ -113,21 +113,21 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <section class="abstract">
 <h2>Abstract</h2>
-<p>qenlo-memory gives coding agents one local memory that they share. When an agent asks it something, it has to find the few stored notes that hold the answer among thousands that do not, and it does this without calling a language model. We measure that retrieval step on its own, on two public long-conversation benchmarks: LongMemEval-S with 470 questions and LoCoMo with 1,536. We compare the ranker that qenlo-memory ships against the published numbers of six other memory systems that also retrieve without a language model.</p>
-<p>Across seven numbers that can be compared, qenlo-memory is ahead on two by about 1.7 points, level on four and behind on one by 0.76 points. Its leads come on the metrics that ask for every session holding part of an answer. Its weakest questions are those whose answer is spread over several sessions and those about time, where it still misses 13 to 16 percent of questions. The comparison is loose, because the other systems used different embedding models and some used an earlier release of LongMemEval-S.</p>
+<p>When a question draws on three earlier conversations, finding one of them may give an agent only part of the answer. We tested how often qenlo-memory retrieved every session a question needed. On the 470 answerable questions in the cleaned LongMemEval-S dataset, the ranker with bge-small found all the evidence in the first five sessions 92.34% of the time. It found at least one relevant session 98.94% of the time.</p>
+<p>We also tested 1,536 LoCoMo questions. With bge-base, the first five sessions contained at least one relevant session for 91.34% of questions. Across the two datasets, we compared seven retrieval metrics with published results from six systems. We led by about 1.7 percentage points on both measures of complete retrieval, trailed by 0.76 points on LoCoMo hit@5 and came within half a point on the other four. The systems used different embedding models and sometimes different dataset releases. We scored retrieval alone, without a language model reading or judging answers.</p>
 </section>
 
-<p class="note">qenlo-memory and Qenlo are separate products. Qenlo is an embedded vector database. qenlo-memory is built on top of it, through Qenlo's Python SDK, and adds a command-line tool, an MCP server and hooks for coding agents. This paper measures how well qenlo-memory finds the right memories. Qenlo's own speed benchmark is <a href="https://a3ro-dev.github.io/qenlo/paper/">a separate paper</a>.</p>
+<p class="note">qenlo-memory stores vectors in Qenlo, an embedded database, and exposes recall through a command-line tool, an MCP server and agent hooks. The database's speed measurements appear in <a href="https://a3ro-dev.github.io/qenlo/paper/">a separate paper</a>.</p>
 
 <h2><span class="num">1</span>Introduction</h2>
-<p>A coding agent that remembers earlier sessions has to look things up. Most memory benchmarks score that lookup through a language model: the model reads what was retrieved, writes an answer, and a second model judges the answer. That score mixes three things, the retrieval, the reader and the judge, and it changes from run to run. When the question is whether the memory returned the right material, it is simpler to score the retrieval directly. The scores are then deterministic, cheap to rerun and comparable across systems that use different language models or none.</p>
-<p>LongMemEval <a href="#r1">[1]</a> and LoCoMo <a href="#r2">[2]</a> both mark which sessions of a long conversation contain the evidence for each question, which makes a retrieval-only score possible. Several open-source memory projects have published such scores. We set out to answer three questions:</p>
+<p>Suppose an agent learns the release command on Monday and a required verification step on Friday. Asked how to ship, it might recall Monday's command and miss Friday's check. An answer grader could spot the omission, but the grade alone wouldn't tell us whether the agent ever saw Friday's note.</p>
+<p>LongMemEval <a href="#r1">[1]</a> and LoCoMo <a href="#r2">[2]</a> identify the sessions that support each answer. We can therefore inspect the ranked sessions directly. This removes the variation introduced by a model writing the answer and another model grading it. We asked three questions.</p>
 <ol>
 <li><b>Q1.</b> How does qenlo-memory's shipped ranker compare with the published LLM-free numbers?</li>
 <li><b>Q2.</b> Which parts of the ranker account for its score?</li>
 <li><b>Q3.</b> Which kinds of question does it still get wrong?</li>
 </ol>
-<p>The author of qenlo-memory ran these experiments. The numbers for other systems are taken from their own reports and were not rerun here.</p>
+<p>The author of qenlo-memory ran the experiments reported here. We took the other systems' scores from their published reports.</p>
 
 <figure class="wide">
 <div class="scroll"><img src="figures/fig1-gaps.svg" alt="Dot plot of qenlo-memory's score minus each published system's score on seven metrics. qenlo-memory is about 1.7 points ahead of alirng/recall on R_all@5 and R_all@10, within half a point of the best on four metrics, and 0.76 points behind alirng/recall on LoCoMo hit@5."></div>
@@ -140,7 +140,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p><b>LoCoMo</b> <a href="#r2">[2]</a> has 10 very long conversations between two people, each running over many sessions. We use the 1,536 questions in categories 1 to 4, which have evidence sessions marked.</p>
 
 <h3>2.2 Task and metrics</h3>
-<p>Every turn of every session is stored as one memory. For each question the system ranks turns, and each session is scored by its best turn. We then score the ranked list of sessions.</p>
+<p>We stored each turn as a separate memory. For scoring, we assigned each session the score of its highest-ranked turn. Five matches from one conversation therefore occupy just one place in the session ranking.</p>
 <p>For LongMemEval-S, R_any@5 is the share of questions with at least one evidence session in the top 5, and R_all@k the share with every evidence session in the top k. For LoCoMo, hit@k is the share with at least one evidence session in the top k, and recall@5 the average share of evidence sessions found in the top 5. NDCG@10 <a href="#r5">[5]</a> rewards evidence near the top of the list. All scores are percentages. R_all is the strictest, because a question whose answer spans three sessions only counts when all three come back.</p>
 
 <h3>2.3 The shipped ranker</h3>
@@ -148,10 +148,10 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p>Embeddings are computed on the CPU with ONNX Runtime from four open models: all-MiniLM-L6-v2 <a href="#r7">[7]</a> with 22M parameters, bge-small-en-v1.5 <a href="#r6">[6]</a> with 33M, bge-base-en-v1.5 with 110M and snowflake-arctic-embed-s with 33M. The last is the store's default embedder, the same weights that ollama serves as snowflake-arctic-embed:33m. The headline numbers use bge-small on LongMemEval-S and bge-base on LoCoMo. Tables 1 and 2 show the other embedders, the default included.</p>
 
 <h3>2.4 What we compare against</h3>
-<p>We compare with every published LLM-free retrieval number we found for these two benchmarks: mnemoteca, alirng/recall, dig, MemPalace and EdgeMem, plus MemGAS as EdgeMem reports it. Each reports its own setup. They use different embedders, mnemoteca a newer model than any used here, and most report on the original LongMemEval-S file. Treat gaps under a point as noise from these differences, and read the comparison as a rough placement.</p>
+<p>We found comparable results for mnemoteca, alirng/recall, dig, MemPalace and EdgeMem. EdgeMem also reports results for MemGAS. Most used the original LongMemEval-S file. Their embedding models varied, and mnemoteca used a newer model than any we tested. Table 3 counts gaps under half a percentage point as ties. That cutoff is a reporting convention. Differences in setup could also explain larger gaps.</p>
 
 <h3>2.5 Machine and runs</h3>
-<p>All runs used one machine: a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Retrieval scores do not depend on the machine. One row is older: the LongMemEval-S run of the 0.4 ranker with the default embedder in Table 1 was measured on 15 November 2026 on a laptop with an RTX 4050, with embeddings from ollama. Each score is one run, and a rerun gives the same number.</p>
+<p>We ran the benchmarks on a 4-vCPU Intel Xeon at 2.1 GHz with 15 GB of RAM and no GPU. Table 1 includes one earlier measurement. On 15 November 2026, we ran the 0.4 ranker on LongMemEval-S with the default embedder served by Ollama on a laptop with an RTX 4050. Each row represents one run.</p>
 
 <h2><span class="num">3</span>Results</h2>
 <h3>3.1 Q1: compared with published systems</h3>
@@ -171,10 +171,10 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class="caption"><b>Table 3.</b> Each metric against the best published number. A gap of less than half a point either way is read as a tie.</div>
 <!--TABLE:gaps-->
 </div>
-<p>The rows marked benchmark-only variant are a ranker that the store does not ship. <code>time_interp_64</code> scales BM25 differently. On LongMemEval-S it reaches 99.15 R_any@5 and 95.04 NDCG@10, against mnemoteca's 99.2 and 94.9. Both gaps fall inside the half-point tie band, so the variant does not change the placement. We report the shipped ranker as the result, because that is what a user gets.</p>
+<p>The rows labeled <em>benchmark-only variant</em> use a different way to scale BM25. This variant, <code>time_interp_64</code>, scored 99.15 on R_any@5 and 95.04 on NDCG@10 on LongMemEval-S. Both results fall within half a point of mnemoteca's 99.2 and 94.9. We use the production ranker for the comparisons in Table 3.</p>
 
 <h3>3.2 Q2: which parts matter</h3>
-<p>Figure 2 adds the ranker's parts one at a time, with the smallest embedder so that every step was measured. On LoCoMo, vectors alone find an evidence session in the top 5 for 71.9% of questions. Adding BM25 through rank fusion <a href="#r8">[8]</a> raises that to 84.0. Switching to weighted score fusion and adding the time channel raises it to 88.4, and the shipped settings, with the store's BM25 scaling and 64 candidates per channel, to 89.3. Many LoCoMo questions refer to when something happened, which is where the time channel helps.</p>
+<p>We measured each change with MiniLM, the smallest embedder in the study (Figure 2). On LoCoMo, vectors alone found an evidence session in the top five for 71.9% of questions. Adding BM25 through rank fusion <a href="#r8">[8]</a> raised hit@5 to 84.0%. In the next run we changed two things together. We combined weighted scores and added the time channel. Hit@5 rose to 88.4%, so this run cannot tell us how much each change contributed. The production settings raised it to 89.3%.</p>
 <p>On LongMemEval-S the steps are smaller and not all in one direction. BM25 adds 2.1 points of R_all@5, the switch to score fusion with the time channel gives back 0.4, and the shipped settings end 2.3 points above vectors alone. A larger embedder helps on LoCoMo: hit@5 goes from 89.26 with MiniLM to 90.56 with bge-small, 91.34 with bge-base and 91.80 with snowflake-arctic-embed-s.</p>
 <figure>
 <div class="scroll"><img src="figures/fig2-ablation.svg" alt="Two bar charts. LongMemEval-S R_all@5: vectors only 87.2, plus BM25 89.4, plus time channel 88.9, shipped 89.6. LoCoMo hit@5: vectors only 71.9, plus BM25 84.0, plus time channel 88.4, shipped 89.3."></div>
@@ -182,7 +182,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 </figure>
 
 <h3>3.3 Q3: where it fails</h3>
-<p>On LongMemEval-S, qenlo-memory returns every evidence session in the top 5 for all questions of four of the six types. The misses are in two types: multi-session questions at 86.8 and temporal-reasoning questions at 84.3. Both need more than one session, or a session picked by its date, and both are where the remaining gains lie. On LoCoMo, category 3 is the weakest at 75.0, against 89 to 94 for the others.</p>
+<p>On LongMemEval-S, every miss at R_all@5 came from two of the six question types. The ranker retrieved all the evidence for 86.8% of multi-session questions and 84.3% of temporal reasoning questions. On LoCoMo, hit@5 fell to 75.0% in category 3. The other categories ranged from 89% to 94%.</p>
 <figure>
 <div class="scroll"><img src="figures/fig3-by-type.svg" alt="Two bar charts. LongMemEval-S R_all@5 by question type: four types at 100, temporal reasoning 84.3, multi-session 86.8. LoCoMo hit@5 by category: category 1 89.4, category 2 90.3, category 3 75.0, category 4 94.2."></div>
 <figcaption><b>Figure 3.</b> The shipped ranker's scores broken down by LongMemEval-S question type (bge-small) and LoCoMo category (bge-base). Orange marks the types and categories with clear misses.</figcaption>
@@ -192,18 +192,18 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <ol>
 <li>Without a language model, qenlo-memory's shipped ranker is level with or ahead of the published LLM-free numbers on six of seven metrics, and 0.76 points behind on LoCoMo hit@5.</li>
 <li>Its leads, about 1.7 points, are on R_all@5 and R_all@10 on LongMemEval-S, the metrics that require every evidence session.</li>
-<li>Once the channels are combined, the embedder matters less. With the full ranker, LoCoMo hit@5 ranges from 89.26 to 91.80 across the four embedders. With vectors alone it ranges from 71.9 with MiniLM to 86.46 with snowflake-arctic-embed-s, so BM25 and the time channel make up most of what a small embedder misses.</li>
+<li>Embedding choice made the biggest difference when we used vectors alone. On LoCoMo, hit@5 ranged from 71.9 with MiniLM to 86.46 with snowflake-arctic-embed-s. After we added lexical and time scores, the range narrowed to 89.26–91.80 across all four models.</li>
 <li>With the default embedder, LoCoMo is level or ahead on all three metrics. On LongMemEval-S only the 0.4 ranker was run with it, and it trails by 0.6 to 1.1 points on three of four metrics.</li>
 <li>The open problems are multi-session and temporal questions on LongMemEval-S and category 3 on LoCoMo.</li>
 </ol>
 
 <h2><span class="num">5</span>Limitations</h2>
 <ul>
-<li>The ranker's settings were chosen on the same questions they are scored on. There is no held-out split, so the scores may be slightly optimistic.</li>
+<li>We tuned and scored the ranker on the same questions. Without a held-out set, we cannot estimate how much this raised the scores.</li>
 <li>We used the cleaned LongMemEval-S release. Most published numbers used the original file, which has 500 questions including 30 abstention questions.</li>
 <li>The headline uses a different embedder on each benchmark. With bge-small on both, qenlo-memory is ahead on two metrics, level on three and behind on two (LoCoMo hit@5 by 1.54 and recall@5 by 0.57).</li>
 <li>The other systems used other embedders, and we did not rerun them. A better embedder could move any of them by a point or more.</li>
-<li>These are retrieval scores. They say nothing directly about how well an agent answers once it has the retrieved text.</li>
+<li>A session counts as retrieved even if its best matching turn omits the detail the agent needs. An agent could still answer incorrectly after retrieving every marked session.</li>
 <li>LongMemEval-S was not rerun with the default embedder and the shipped ranker, because embedding its roughly 190,000 distinct turns on this CPU takes hours. The default-embedder row in Table 1 uses the 0.4 ranker.</li>
 <li>Memories in qenlo-memory are not grouped into sessions. The benchmark groups turns by session only to score them.</li>
 </ul>
