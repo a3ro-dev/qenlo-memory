@@ -36,6 +36,169 @@ class EngineTest {
     private fun engine(near: Set<String> = emptySet(), journal: Journal = InMemoryJournal(), words: Boolean = false) =
         QenloMemory(FakeEmbedder(near, words), journal, clock = { time++ })
 
+    private class FailingJournal(val store: InMemoryJournal = InMemoryJournal()) : Journal by store {
+        var failAt = ""
+
+        override fun update(memory: Memory) {
+            store.update(memory)
+            check(failAt != "update")
+        }
+
+        override fun <T> transaction(block: () -> T): T =
+            store.transaction { block().also { check(failAt != "commit") } }
+    }
+
+    @Test
+    fun `journal failures leave reads search and retry consistent`() {
+        for (failure in listOf("update", "commit")) {
+            val journal = FailingJournal()
+            val facts = setOf("server port 5432", "server port 5433", "server port 5434")
+            val e = engine(near = facts, journal = journal)
+            val old = e.remember("server port 5432", tentative = true).memory
+
+            fun verifyRollback(write: () -> Unit) {
+                val rows = e.export()
+                val pending = e.pending()
+                val hits = e.rank(old.text)
+                journal.failAt = failure
+                assertFailsWith<IllegalStateException> { write() }
+                journal.failAt = ""
+                assertEquals(rows, e.export())
+                assertEquals(rows, engine(journal = journal).export())
+                assertEquals(pending, e.pending())
+                assertEquals(hits, e.rank(old.text))
+            }
+
+            verifyRollback { e.remember("server port 5433") }
+            val challenger = e.remember("server port 5433").memory
+            assertEquals(challenger.id, e.get(old.id)?.contestedBy)
+            verifyRollback { e.forget(challenger.id) }
+            assertEquals(challenger, e.forget(challenger.id))
+            assertNull(e.get(old.id)?.contestedBy)
+            val retried = e.remember(challenger.text).memory
+            verifyRollback { e.confirm(old.id, expect = retried.id) }
+            assertFalse(e.confirm(old.id, expect = retried.id).tentative)
+            verifyRollback { e.remember("server port 5434", replaces = old.id) }
+            val replacement = e.remember("server port 5434", replaces = old.id).memory
+            assertEquals(listOf(old.id, replacement.id), e.history(replacement.id).map { it.id })
+
+        }
+    }
+
+    @Test
+    fun `bulk import can retry after failed commit`() {
+        val journal = FailingJournal()
+        val e = engine(journal = journal)
+        val drafts = listOf(QenloMemory.Draft("first"), QenloMemory.Draft("second"))
+        journal.failAt = "commit"
+        assertFailsWith<IllegalStateException> { e.rememberMany(drafts) }
+        assertTrue(e.export().isEmpty())
+        assertTrue(e.rank("first").isEmpty())
+        journal.failAt = ""
+        assertEquals(2, e.rememberMany(drafts))
+        assertEquals(e.export(), engine(journal = journal).export())
+    }
+
+    @Test
+    fun `single writes deduplicate within project and key`() {
+        val e = engine()
+        val global = e.remember("Keep receipts").memory
+        val scoped = e.remember(global.text, project = "travel").memory
+        val keyed = e.remember(global.text, project = "travel", key = "receipts", expect = 0).memory
+        val other = e.remember(global.text, project = "travel", key = "expenses").memory
+        assertEquals(4, e.size)
+        assertEquals(scoped.id, e.remember("keep receipts", project = "travel").memory.id)
+        val repeat = e.remember("keep receipts", project = "travel", key = " RECEIPTS ", expect = keyed.id)
+        assertTrue(repeat.duplicate)
+        assertEquals(keyed.id, repeat.memory.id)
+        assertNull(repeat.replaced)
+        assertFailsWith<Conflict> {
+            e.remember(global.text, project = "travel", key = "receipts", expect = other.id)
+        }
+        assertFailsWith<IllegalArgumentException> { e.remember(global.text, expect = 0) }
+    }
+
+    @Test
+    fun `explicit replacement inherits scope and cannot take another key`() {
+        val e = engine()
+        val old = e.remember("Keep receipts", project = "travel", key = "receipts").memory
+        val other = e.remember("Keep invoices", project = "travel", key = "invoices").memory
+        assertFailsWith<Conflict> { e.remember("Changed", project = "home", replaces = old.id) }
+        assertFailsWith<Conflict> { e.remember(other.text, key = "invoices", replaces = old.id) }
+        assertEquals(old, e.get(old.id))
+        assertEquals(other, e.get(other.id))
+        val same = e.remember(old.text, replaces = old.id)
+        assertTrue(same.duplicate)
+        assertNull(same.replaced)
+        val update = e.remember("Scan receipts", replaces = old.id)
+        assertEquals(old.id, update.replaced)
+        assertEquals(old.project, update.memory.project)
+        assertEquals(old.key, update.memory.key)
+    }
+
+    @Test
+    fun `related conflicts stay within the project`() {
+        val e = engine(near = setOf("server port 5432", "server port 5433"))
+        val old = e.remember("server port 5432", project = "staging").memory
+        val other = e.remember("server port 5433", project = "production", strict = true)
+        assertTrue(other.related.isEmpty())
+        assertNull(e.get(old.id)?.contestedBy)
+        assertFailsWith<Conflict> { e.remember("server port 5433", project = "staging", strict = true) }
+    }
+
+    @Test
+    fun `bulk import scopes duplicates and rejects conflicting key ownership`() {
+        val e = engine()
+        val original = QenloMemory.Draft("Keep receipts", project = "travel", key = "Saved Receipts", tentative = true)
+        val drafts = listOf(original, original.copy(text = "keep receipts", key = " saved receipts "),
+            original.copy(project = "home"), original.copy(key = ""))
+        assertEquals(3, e.rememberMany(drafts))
+        assertEquals(0, e.rememberMany(drafts))
+        assertTrue(e.export().all { it.tentative })
+        val baseline = e.export()
+        val other = original.copy(text = "Scan receipts")
+        val unoccupied = original.copy(project = "work")
+        assertFailsWith<Conflict> { e.rememberMany(listOf(unoccupied, other)) }
+        assertFailsWith<Conflict> { e.rememberMany(listOf(unoccupied, other.copy(project = "work"))) }
+        assertEquals(baseline, e.export())
+    }
+
+    @Test
+    fun `bulk import rechecks duplicates and occupied keys after embedding`() {
+        val draft = QenloMemory.Draft("Keep receipts", project = "travel", key = "receipts")
+        for (concurrentText in listOf(draft.text, "Scan receipts")) {
+            val delegate = FakeEmbedder()
+            var duringEmbedding: (() -> Unit)? = null
+            val embedder = object : Embedder by delegate {
+                override fun embed(texts: List<String>, query: Boolean): List<FloatArray> {
+                    val action = duringEmbedding
+                    duringEmbedding = null
+                    action?.invoke()
+                    return delegate.embed(texts, query)
+                }
+            }
+            val journal = InMemoryJournal()
+            val e = QenloMemory(embedder, journal)
+            // Interleave a write between the import's initial validation and its journal transaction.
+            duringEmbedding = { e.remember(concurrentText, project = draft.project, key = draft.key) }
+            if (concurrentText == draft.text) {
+                assertEquals(0, e.rememberMany(listOf(draft)))
+            } else {
+                assertFailsWith<Conflict> { e.rememberMany(listOf(QenloMemory.Draft("Unrelated"), draft)) }
+            }
+            assertEquals(concurrentText, e.export().single().text)
+            assertEquals(e.export(), engine(journal = journal).export())
+        }
+    }
+
+    @Test
+    fun `Unicode words digits and spaces survive Android compatible patterns`() {
+        assertEquals(listOf(listOf("東京", "１２")), Fts.queryPhrases("東京/１２"))
+        assertEquals("温度: １２ -> １５", Checks.contradicts("温度 １５", "温度 １２"))
+        assertEquals("password = [redacted] 次", Checks.redact("password = 秘密秘密秘密 次"))
+        assertEquals("", Checks.contradicts("énot", "é"))
+    }
+
     @Test
     fun `secrets are redacted and empty text refused`() {
         val e = engine()

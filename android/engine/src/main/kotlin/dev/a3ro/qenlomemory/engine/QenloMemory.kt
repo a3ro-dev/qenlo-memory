@@ -42,7 +42,12 @@ class QenloMemory(
         // vectors made by another model (or lost): the text is all we need to make them again
         if (missing.isNotEmpty()) {
             val fresh = embedder.embed(missing.map { it.text })
-            journal.transaction { missing.zip(fresh).forEach { (m, v) -> journal.delete(m.id); journal.insert(m, v); index(m, v) } }
+            write {
+                missing.zip(fresh).forEach { (m, v) ->
+                    journal.delete(m.id)
+                    insert(m, v)
+                }
+            }
         }
     }
 
@@ -60,7 +65,7 @@ class QenloMemory(
     /**
      * Save a memory. Mirrors store.remember:
      *  - secrets are redacted first; empty text is refused
-     *  - only the exact same text (and kind) is a duplicate. "port 3000" and "port 3001" embed almost the same,
+     *  - only the exact same text, kind, project and key count as a duplicate. "port 3000" and "port 3001" embed almost the same,
      *    so a similarity cutoff would silently keep the stale one; close memories come back as [Saved.related]
      *  - [replaces] updates an existing memory: the old one leaves search but stays in [history]
      *  - [key] names what the fact is about; a new memory with the key of a current one replaces it
@@ -73,92 +78,126 @@ class QenloMemory(
     ): Saved {
         val clean = Checks.redact(text.trim())
         require(clean.isNotEmpty()) { "nothing to remember" }
-        val slotKey = key.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        val requestedKey = normalizeKey(key)
+        require(expect == null || (requestedKey != null && replaces == null && expect >= 0)) {
+            "expect requires a key, a non-negative id and no replaces"
+        }
         val vector = embedder.embed(listOf(clean))[0] // embedding is the slow part, so it happens outside the lock
         synchronized(lock) {
-            val related = if (replaces != null) emptyList() else related(vector, clean)
-            val same = rows.values.firstOrNull { it.current && it.kind == kind && asciiLower(it.text) == asciiLower(clean) }
-            var target = replaces
-            if (slotKey.isNotEmpty() && replaces == null) {
-                val slot = rows.values.firstOrNull { it.current && it.key == slotKey && it.project == project }
-                if (expect != null && (slot?.id ?: 0L) != expect) {
-                    throw Conflict("key $slotKey changed since you read it, it is now " +
-                        (slot?.let { "#${it.id} by ${it.agent}: ${it.text.take(120)}" } ?: "empty") +
-                        ". nothing saved: read it and decide again")
-                }
-                target = if (slot != null && (same == null || slot.id != same.id)) slot.id else null // same text, same key: a duplicate
-            }
-            val old = target?.let { rows[it] }
-            if (old?.supersededBy != null) {
-                val by = rows[old.supersededBy]
-                throw Conflict("#${old.id} was already replaced by #${old.supersededBy} (by ${by?.agent ?: "?"}: " +
+            val explicit = replaces?.let { rows[it] ?: throw NoSuchElementException("no current memory #$it to replace") }
+            if (explicit?.supersededBy != null) {
+                val by = rows[explicit.supersededBy]
+                throw Conflict("#${explicit.id} was already replaced by #${explicit.supersededBy} (by ${by?.agent ?: "?"}: " +
                     "${by?.text?.take(120) ?: "?"}). nothing saved: read it and decide again")
             }
-            if (target != null && (old == null || (same != null && same.id == old.id))) {
-                throw NoSuchElementException("no current memory #$target to replace")
+            if (explicit != null && project.isNotEmpty() && project != explicit.project) {
+                throw Conflict("#$replaces belongs to another project. Check history before replacing it.")
             }
+            val scope = explicit?.project ?: project
+            val slotKey = requestedKey ?: explicit?.key
+            val slot = slotKey?.let {
+                rows.values.asSequence().filter { it.current && it.project == scope && it.key == slotKey }.maxByOrNull { it.id }
+            }
+            if (expect != null && (slot?.id ?: 0L) != expect) {
+                throw Conflict("key $slotKey changed since you read it, it is now " +
+                    (slot?.let { "#${it.id} by ${it.agent}: ${it.text.take(120)}" } ?: "empty") +
+                    ". nothing saved: read it and decide again")
+            }
+            if (explicit != null && slot != null && explicit.id != slot.id) {
+                throw Conflict("key $slotKey already belongs to #${slot.id}")
+            }
+            val folded = asciiLower(clean)
+            val same = rows.values.firstOrNull {
+                it.current && it.kind == kind && it.project == scope && it.key == slotKey && asciiLower(it.text) == folded
+            }
+            val old = (explicit ?: slot)?.takeUnless { it.id == same?.id }
             val now = clock()
-            val conflicts = related.filter { it.conflict.isNotEmpty() && it.memory.id != old?.id }
+            val nearby = if (replaces != null) emptyList() else related(vector, clean).filter {
+                it.memory.project == scope && it.memory.id != old?.id
+            }
+            val conflicts = nearby.filter { it.conflict.isNotEmpty() }
             if (strict && conflicts.isNotEmpty() && same == null) {
                 throw Conflict("it seems to contradict " + conflicts.joinToString("; ") {
                     "#${it.memory.id} (${it.conflict}): ${it.memory.text.take(120)}"
                 } + ". pass replaces=<id> if it updates one, or save without strict to keep both")
             }
-            return journal.transaction {
+            return write {
                 if (same != null) { // saved already. with replaces, this links the two after the fact
                     if (old != null) retire(old.id, same.id, now)
                     Saved(same, duplicate = true, replaced = old?.id, related = emptyList())
                 } else {
-                    val m = Memory(journal.nextId(), kind, clean, agent.ifBlank { "unknown" }, project, now,
-                        slotKey.ifEmpty { null }, tentative = tentative)
-                    rows[m.id] = m
-                    journal.insert(m, vector)
-                    index(m, vector)
+                    val m = Memory(journal.nextId(), kind, clean, agent.ifBlank { "unknown" }, scope, now,
+                        slotKey, tentative = tentative)
+                    insert(m, vector)
                     if (old != null) retire(old.id, m.id, now)
                     // both stay searchable; the older one is labelled until someone replaces or confirms it
                     for (r in conflicts) {
                         val cur = rows[r.memory.id] ?: continue
                         if (cur.current) put(cur.copy(contestedBy = m.id))
                     }
-                    Saved(m, duplicate = false, replaced = old?.id, related = related.filter { it.memory.id != old?.id })
+                    Saved(m, duplicate = false, replaced = old?.id, related = nearby)
                 }
             }
         }
     }
 
-    /** one item for [rememberMany]. created = 0 means now. */
+    /** One item for [rememberMany]. created = 0 means now. */
     data class Draft(val text: String, val kind: Kind = Kind.SEMANTIC, val agent: String = "", val project: String = "",
-                     val created: Long = 0, val key: String = "")
+                     val created: Long = 0, val key: String = "", val tentative: Boolean = false)
+
+    private data class ImportIdentity(val kind: Kind, val text: String, val project: String, val key: String?)
 
     /**
-     * Bulk import (store.remember_many): an export from the desktop, or a backup. Exact duplicates (same kind,
-     * same text ignoring case) are skipped; nothing is replaced or marked contested. Returns how many were added.
+     * Bulk import (store.remember_many). Exact duplicates in the same kind, project and key are skipped.
+     * A different value for an occupied key rejects the batch. Returns how many were added.
      */
     fun rememberMany(items: List<Draft>, agent: String = "import"): Int {
-        val seen = synchronized(lock) { rows.values.filter { it.current }.map { it.kind to it.text.lowercase() }.toHashSet() }
-        val fresh = ArrayList<Draft>()
-        for (it in items) {
-            val text = Checks.redact(it.text.trim())
+        val drafts = LinkedHashMap<ImportIdentity, Draft>()
+        for (item in items) {
+            val text = Checks.redact(item.text.trim())
             require(text.isNotEmpty()) { "nothing to remember" }
-            if (seen.add(it.kind to text.lowercase())) fresh.add(it.copy(text = text))
+            val id = ImportIdentity(item.kind, text.lowercase(), item.project, normalizeKey(item.key))
+            if (id !in drafts) drafts[id] = item.copy(text = text)
         }
-        if (fresh.isEmpty()) return 0
-        val vecs = embedder.embed(fresh.map { it.text })
+        val pending = synchronized(lock) { freshImports(drafts.keys) }
+        if (pending.isEmpty()) return 0
+        val vectors = pending.zip(embedder.embed(pending.map { drafts.getValue(it).text })).toMap()
+        check(vectors.size == pending.size) { "missing import embeddings" }
         val now = clock()
-        synchronized(lock) {
-            journal.transaction {
-                fresh.zip(vecs).forEach { (d, v) ->
-                    val key = d.key.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-                    val m = Memory(journal.nextId(), d.kind, d.text, d.agent.ifEmpty { agent }, d.project,
-                        if (d.created != 0L) d.created else now, key.ifEmpty { null })
-                    rows[m.id] = m
-                    journal.insert(m, v)
-                    index(m, v)
+        return synchronized(lock) {
+            write {
+                // The first check avoids embedding duplicates. Recheck after other writers had a chance to commit.
+                val fresh = freshImports(pending)
+                for (id in fresh) {
+                    val draft = drafts.getValue(id)
+                    val memory = Memory(journal.nextId(), draft.kind, draft.text, draft.agent.ifEmpty { agent },
+                        draft.project, if (draft.created != 0L) draft.created else now, id.key, tentative = draft.tentative)
+                    insert(memory, vectors.getValue(id))
                 }
+                fresh.size
             }
         }
-        return fresh.size
     }
+
+    private fun freshImports(candidates: Collection<ImportIdentity>): List<ImportIdentity> {
+        val seen = HashSet<ImportIdentity>()
+        val keys = HashSet<Pair<String, String>>()
+        for (row in rows.values) {
+            if (!row.current) continue
+            seen.add(ImportIdentity(row.kind, row.text.lowercase(), row.project, row.key))
+            if (row.key != null) keys.add(row.project to row.key)
+        }
+        return candidates.filter { id ->
+            if (id in seen) return@filter false
+            if (id.key != null && !keys.add(id.project to id.key)) {
+                throw Conflict("key ${id.key} already has another value in project '${id.project}'. Review before importing.")
+            }
+            true
+        }
+    }
+
+    private fun normalizeKey(key: String): String? =
+        key.lowercase().split(KEY_WHITESPACE).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
 
     /** current memories probably about the same thing as a new text, closest first, at most 3. */
     private fun related(vector: FloatArray, text: String): List<Related> =
@@ -168,16 +207,41 @@ class QenloMemory(
             else Related(m, Math.round(s * 1000) / 1000.0, Checks.contradicts(text, m.text))
         }
 
-    private fun put(m: Memory) { rows[m.id] = m; journal.update(m) }
+    // Called under lock. Publish rows and both search indexes only after the journal commits.
+    private fun <T> write(block: Changes.() -> T): T {
+        val changes = Changes()
+        val result = journal.transaction { changes.block() }
+        changes.publish()
+        return result
+    }
 
-    /** take a memory out of search. by = null deletes it; otherwise it stays as history, replaced by [by]. */
-    private fun retire(id: Long, by: Long?, now: Long) {
-        vectors.remove(id)
-        words.remove(id)
-        if (by == null) { rows.remove(id); journal.delete(id) }
-        else rows[id]?.let { put(it.copy(supersededBy = by, supersededAt = now)) }
-        // its objection to other memories leaves with it
-        rows.values.filter { it.contestedBy == id }.forEach { put(it.copy(contestedBy = null)) }
+    private inner class Changes {
+        private val committed = ArrayList<() -> Unit>()
+
+        fun publish() = committed.forEach { it() }
+
+        fun insert(m: Memory, vector: FloatArray) {
+            require(vector.size == embedder.dim)
+            journal.insert(m, vector)
+            committed.add { rows[m.id] = m; index(m, vector) }
+        }
+
+        fun put(m: Memory) {
+            journal.update(m)
+            committed.add { rows[m.id] = m }
+        }
+
+        fun retire(id: Long, by: Long?, now: Long) {
+            val old = rows.getValue(id)
+            if (by == null) {
+                journal.delete(id)
+                committed.add { rows.remove(id) }
+            } else {
+                put(old.copy(supersededBy = by, supersededAt = now))
+            }
+            committed.add { vectors.remove(id); words.remove(id) }
+            rows.values.filter { it.id != id && it.contestedBy == id }.forEach { put(it.copy(contestedBy = null)) }
+        }
     }
 
     // ---------------------------------------------------------------- recall
@@ -231,7 +295,7 @@ class QenloMemory(
     /** delete a memory for good (not history: gone). */
     fun forget(id: Long): Memory = synchronized(lock) {
         val m = rows[id] ?: throw NoSuchElementException("no memory #$id")
-        journal.transaction { retire(id, null, 0) }
+        write { retire(id, null, 0) }
         m
     }
 
@@ -242,7 +306,7 @@ class QenloMemory(
             throw Conflict("#$id is contested by #${m.contestedBy}" + (expect?.let { ", not #$it" } ?: "") +
                 ". read #${m.contestedBy}, then confirm with expect = ${m.contestedBy}")
         }
-        m.copy(tentative = false, contestedBy = null).also { put(it) }
+        write { m.copy(tentative = false, contestedBy = null).also { put(it) } }
     }
 
     /** current memories waiting on a decision: tentative ones, and ones a newer memory seems to contradict. */
@@ -278,6 +342,8 @@ class QenloMemory(
         }
 
         // sqlite's lower() without ICU only folds A-Z, and store.py's duplicate check is a sqlite lower()
+        private val KEY_WHITESPACE = Regex("""[\s\p{Z}\u0085\u001C-\u001F]+""")
+
         private fun asciiLower(s: String) = buildString(s.length) { s.forEach { append(if (it in 'A'..'Z') it + 32 else it) } }
     }
 }

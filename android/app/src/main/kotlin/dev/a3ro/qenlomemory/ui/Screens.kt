@@ -55,7 +55,9 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit) {
                 Box(Modifier.height(48.dp).clickable { onTab(t) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                     Text(t.title, style = Type.small.copy(fontWeight = if (on) Type.strong.fontWeight else null),
                         color = if (on) Q.c.ink else Q.c.inkSoft)
-                    if (on) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(Q.c.accent))
+                    if (on) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Q.c.accent))
+                    }
                 }
             }
         }

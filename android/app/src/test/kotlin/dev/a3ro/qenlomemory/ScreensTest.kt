@@ -4,10 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.a3ro.qenlomemory.capture.Sheet
 import dev.a3ro.qenlomemory.data.Sources
@@ -21,6 +32,7 @@ import dev.a3ro.qenlomemory.ui.BubbleDisclosure
 import dev.a3ro.qenlomemory.ui.MemoriesScreen
 import dev.a3ro.qenlomemory.ui.MemoriesUi
 import dev.a3ro.qenlomemory.ui.MemoryScreen
+import dev.a3ro.qenlomemory.ui.NewMemoryHost
 import dev.a3ro.qenlomemory.ui.ProfileScreen
 import dev.a3ro.qenlomemory.ui.Q
 import dev.a3ro.qenlomemory.ui.QenloTheme
@@ -28,6 +40,7 @@ import dev.a3ro.qenlomemory.ui.SavedScreen
 import dev.a3ro.qenlomemory.ui.Tab
 import dev.a3ro.qenlomemory.ui.TopBar
 import dev.a3ro.qenlomemory.ui.profileText
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -113,6 +126,33 @@ class ScreensTest {
             ProfileScreen(listOf(sample[1], m(2, "Lives in Pune; works in IST, mornings are for deep work", "chatgpt", 40, Kind.LONG_TERM)),
                 Sources.apps.take(3).map { AppRow(it, it.packages[0]) }, {}, {})
         }
+    }
+
+    @Test fun allTabsStayVisibleAndClickable() {
+        var selected by mutableStateOf(Tab.MEMORIES)
+        compose.setContent { QenloTheme(dark = false) { TopBar(selected) { selected = it } } }
+
+        for (tab in Tab.entries) {
+            compose.onNodeWithText(tab.title).assertIsDisplayed().performClick()
+            compose.runOnIdle { assertEquals(tab, selected) }
+        }
+        compose.onNodeWithText(Tab.MEMORIES.title).assertIsDisplayed()
+    }
+
+    @Test fun inAppEditorScrollsToActionsInShortViewport() {
+        var canceled = false
+        compose.setContent {
+            QenloTheme(dark = false) {
+                Box(Modifier.height(180.dp)) {
+                    NewMemoryHost(source = "you", scrollInApp = true) { canceled = true }
+                }
+            }
+        }
+
+        compose.onNode(hasSetTextAction()).performTextInput((1..12).joinToString("\n") { "Line $it" })
+        compose.onNodeWithText("Remember").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(canceled) }
     }
 
     @Test fun profileTextFitsChatGpt() {

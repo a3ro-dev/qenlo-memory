@@ -7,22 +7,23 @@ package dev.a3ro.qenlomemory.engine
  */
 object Checks {
 
-    private fun re(pattern: String, ignoreCase: Boolean = false) =
-        Regex("(?U)" + (if (ignoreCase) "(?i)" else "") + pattern)
+    private const val SPACE = """\p{Z}\t-\r\u0085"""
+    private const val WORD = """[\p{L}\p{N}_]"""
+    private val whitespace = Regex("""[$SPACE]+""")
 
-    private val SECRET = re(
-        """\bsk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}""" +
-            """|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)""" +
-            """|((?i:(?<![a-z0-9])(?:password|passwd|pass|pwd|secret(?:_access)?_key|secret|api[_-]?key|token)\b)["']?\s*[:=]\s*["']?""" +
-            """|(?i:(?<![a-z0-9])password\s+(?:is|as|to)\s+)["']?)\S{6,}"""
+    private val SECRET = Regex(
+        """(?<!$WORD)sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[\p{L}\p{N}_]{20,}|AKIA[0-9A-Z]{16}""" +
+            """|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|$)""" +
+            """|((?i:(?<![a-z0-9])(?:password|passwd|pass|pwd|secret(?:_access)?_key|secret|api[_-]?key|token)(?!$WORD))["']?[$SPACE]*[:=][$SPACE]*["']?""" +
+            """|(?i:(?<![a-z0-9])password[$SPACE]+(?:is|as|to)[$SPACE]+)["']?)[^$SPACE]{6,}"""
     )
 
     /** replaces anything that looks like a secret with [redacted], keeping the "password: " part in front. */
     fun redact(text: String): String = SECRET.replace(text) { m -> (m.groups[1]?.value ?: "") + "[redacted]" }
 
-    private val NEG = re("""\b(?:not|no|never|none|cannot|without|stop(?:ped)?|disabled?|removed?|deprecated|avoid|don't|doesn't|isn't|aren't|won't|can't|shouldn't|wasn't)\b|n't\b""", ignoreCase = true)
-    private val TOKEN = re("""[\w.:#/-]+""")
-    private val VALUE = re("""v?\d+(?:[.:]\d+)*[a-z%]{0,2}""") // 5433, 3.12, v1.0.0, 17:05, 30s, 8gb
+    private val NEG = Regex("""(?<!$WORD)(?:not|no|never|none|cannot|without|stop(?:ped)?|disabled?|removed?|deprecated|avoid|don't|doesn't|isn't|aren't|won't|can't|shouldn't|wasn't)(?!$WORD)|n't(?!$WORD)""", RegexOption.IGNORE_CASE)
+    private val TOKEN = Regex("""[\p{L}\p{N}_.:#/-]+""")
+    private val VALUE = Regex("""v?\p{Nd}+(?:[.:]\p{Nd}+)*[a-z%]{0,2}""") // 5433, 3.12, v1.0.0, 17:05, 30s, 8gb
     // words that name which thing ("step 3"), so two numbers after them don't disagree
     private val LABEL = "agent note step item issue pr ticket session part phase task test case line row id round run".split(" ").toSet()
     private const val SHORT = 30 // words. a long note holds many facts, so one "not" in it says little
@@ -44,7 +45,7 @@ object Checks {
 
     private data class Shape(val v: Boolean, val dots: Int, val colons: Int, val unit: String)
     private fun shape(values: Set<String>) = values.map { v ->
-        Shape(v[0] == 'v', v.count { it == '.' }, v.count { it == ':' }, v.trimStart { it in "v0123456789.:" })
+        Shape(v[0] == 'v', v.count { it == '.' }, v.count { it == ':' }, v.trimStart { it.isDigit() || it in "v.:" })
     }.toSet()
 
     /** why the new text seems to disagree with the old one, or "". Only for pairs already known to be related. */
@@ -58,7 +59,7 @@ object Checks {
                 return "$word: ${y.sorted().joinToString(", ")} -> ${x.sorted().joinToString(", ")}"
             }
         }
-        val words = maxOf(a.split(Regex("\\s+")).count { it.isNotEmpty() }, b.split(Regex("\\s+")).count { it.isNotEmpty() })
+        val words = maxOf(a.split(whitespace).count { it.isNotEmpty() }, b.split(whitespace).count { it.isNotEmpty() })
         if (words <= SHORT && NEG.containsMatchIn(a) != NEG.containsMatchIn(b)) return "one says not"
         return ""
     }

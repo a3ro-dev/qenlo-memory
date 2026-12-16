@@ -51,13 +51,20 @@ class BubbleService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         when {
-            pkg in Sources.packages -> { aiPackage = pkg; showBubble() }
+            pkg in Sources.packages -> {
+                if (pkg != aiPackage) hidePanel()
+                aiPackage = pkg
+                showBubble()
+            }
             pkg == packageName || isKeyboard(pkg) || pkg == "com.android.systemui" -> {} // our own sheet, a keyboard, the shade
             else -> { aiPackage = null; hideAll() }
         }
     }
 
-    override fun onInterrupt() {}
+    override fun onInterrupt() {
+        aiPackage = null
+        hideAll()
+    }
 
     override fun onDestroy() {
         hideAll()
@@ -122,8 +129,11 @@ class BubbleService : AccessibilityService() {
             return
         }
         showPanel(listOf(note("Looking through your memories.")), null)
+        val loadingPanel = panel ?: return
         scope.launch {
             val hits = runCatching { brain.read { it.recall(query, k = 5) } }.getOrDefault(emptyList())
+            // A dismissal, app switch, or newer tap replaces or removes this request's panel.
+            if (panel !== loadingPanel) return@launch
             if (hits.isEmpty()) { showPanel(listOf(note("Nothing related saved yet.")), null); return@launch }
             val boxes = hits.map { h ->
                 CheckBox(this@BubbleService).apply {

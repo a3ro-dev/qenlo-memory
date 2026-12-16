@@ -53,8 +53,9 @@ object Fts {
 
     // ---- the query side: qenlo_memory.store.fts_query ----
 
-    // python's \w is unicode-aware; java's needs the flag
-    private val WORD = Regex("""(?U)\w[\w.\-/]*\w|\w""")
+    // Python word characters are Unicode letters, numbers and underscore.
+    private const val WORD_CHARS = """\p{L}\p{N}_"""
+    private val WORD = Regex("""[$WORD_CHARS](?:[$WORD_CHARS./-]*[$WORD_CHARS])?""")
     val STOP: Set<String> = ("a an the and or but if of to in on at by for with from as is are was were be been being do does did " +
         "i me my you your he she it its we our they them their what which who whom when where why how this that " +
         "these those there here have has had not no can could would should will shall may might must so than then " +

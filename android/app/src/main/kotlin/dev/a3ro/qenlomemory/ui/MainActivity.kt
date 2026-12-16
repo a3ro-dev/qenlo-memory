@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -42,6 +45,7 @@ import dev.a3ro.qenlomemory.data.Sources
 import dev.a3ro.qenlomemory.engine.Kind
 import dev.a3ro.qenlomemory.engine.Memory
 import dev.a3ro.qenlomemory.engine.Saved
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -65,7 +69,7 @@ private fun App() {
     Box(Modifier.fillMaxSize().background(Q.c.canvas).safeDrawingPadding().imePadding()) {
         when {
             open != null -> MemoryHost(open!!) { open = null }
-            writing -> NewMemoryHost(source = "you") { writing = false }
+            writing -> NewMemoryHost(source = "you", scrollInApp = true) { writing = false }
             disclosure -> BubbleDisclosure(onAgree = {
                 disclosure = false
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -113,17 +117,28 @@ private fun MemoryHost(id: Long, onBack: () -> Unit) {
     }
     var asking by remember { mutableStateOf(false) }
     val (m, history) = data ?: return
+    fun update(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(ctx, e.message ?: "Couldn’t update memory. Try again.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     MemoryScreen(m, history, onBack,
         onCopy = { copy(ctx, m.text); Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show() },
         onForget = { asking = true },
         onConfirm = if (m.current && (m.tentative || m.contestedBy != null)) {
-            { scope.launch { ctx.brain.write { it.confirm(m.id, expect = m.contestedBy) } } }
+            { update { ctx.brain.write { it.confirm(m.id, expect = m.contestedBy) } } }
         } else null)
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Forget this memory?", style = Type.strong) },
         text = { Text("It is deleted from this phone, with no copy kept.", style = Type.small) },
-        confirmButton = { TextButton({ asking = false; scope.launch { ctx.brain.write { it.forget(m.id) }; onBack() } }) {
+        confirmButton = { TextButton({ asking = false; update { ctx.brain.write { it.forget(m.id) }; onBack() } }) {
             Text("Forget", color = Q.c.danger) } },
         dismissButton = { TextButton({ asking = false }) { Text("Keep", color = Q.c.ink) } },
     )
@@ -131,7 +146,7 @@ private fun MemoryHost(id: Long, onBack: () -> Unit) {
 
 /** write a memory, then show what it's close to. Also used by the share sheet and the Remember text action. */
 @Composable
-fun NewMemoryHost(source: String, initial: String = "", onDone: () -> Unit) {
+fun NewMemoryHost(source: String, initial: String = "", scrollInApp: Boolean = false, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(initial) }
@@ -139,24 +154,29 @@ fun NewMemoryHost(source: String, initial: String = "", onDone: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<Saved?>(null) }
     val s = saved
-    if (s == null) {
-        Editor(text, { text = it }, kind, { kind = it }, source, saving, onSave = {
-            saving = true
-            scope.launch {
-                saved = runCatching { ctx.brain.write { it.remember(text, kind, agent = source) } }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Couldn't save it", Toast.LENGTH_LONG).show() }.getOrNull()
-                saving = false
+    key(s != null) {
+        val modifier = if (scrollInApp) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier
+        Box(modifier) {
+            if (s == null) {
+                Editor(text, { text = it }, kind, { kind = it }, source, saving, onSave = {
+                    saving = true
+                    scope.launch {
+                        saved = runCatching { ctx.brain.write { it.remember(text, kind, agent = source) } }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "Couldn't save it", Toast.LENGTH_LONG).show() }.getOrNull()
+                        saving = false
+                    }
+                }, onCancel = onDone)
+            } else {
+                SavedScreen(s, onReplace = { old ->
+                    scope.launch {
+                        // the same text again with replaces: links the two, and the old one leaves search (store.remember)
+                        runCatching { ctx.brain.write { it.remember(s.memory.text, s.memory.kind, agent = source, replaces = old.id) } }
+                            .onSuccess { Toast.makeText(ctx, "Replaced", Toast.LENGTH_SHORT).show(); onDone() }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "Couldn't replace it", Toast.LENGTH_LONG).show() }
+                    }
+                }, onDone = onDone)
             }
-        }, onCancel = onDone)
-    } else {
-        SavedScreen(s, onReplace = { old ->
-            scope.launch {
-                // the same text again with replaces: links the two, and the old one leaves search (store.remember)
-                runCatching { ctx.brain.write { it.remember(s.memory.text, s.memory.kind, agent = source, replaces = old.id) } }
-                    .onSuccess { Toast.makeText(ctx, "Replaced", Toast.LENGTH_SHORT).show(); onDone() }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Couldn't replace it", Toast.LENGTH_LONG).show() }
-            }
-        }, onDone = onDone)
+        }
     }
 }
 

@@ -17,6 +17,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // phones (arm64) and the emulator (x86_64); onnxruntime ships a native library per ABI
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -61,6 +62,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    androidTestImplementation(compose)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.5.2")
 
     testImplementation(compose)
     testImplementation("junit:junit:4.13.2")

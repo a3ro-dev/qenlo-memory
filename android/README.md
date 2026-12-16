@@ -72,11 +72,22 @@ The parity tests are deliberately breakable: changing BM25's k1 from 1.2 to 1.25
 was 0.744, random pairs of LongMemEval turns have a p99 of 0.756, and at 0.80 only 0.5% of random pairs cross it
 while 19 of 20 real updates still do.
 
-**Recall on LongMemEval** (cleaned LongMemEval-S, every turn of every session imported as a memory, ranked with the
-phone's engine and the 8-bit model): on the first 200 of the 470 questions, **93.5%** of questions had every session
-that holds the answer in the top 5 (R_all@5). The full run was cut off by the machine it ran on at question 200, so
-the other metrics and the last 270 questions aren't measured yet.
-`./gradlew :engine:bench -Pargs="<longmemeval_s.json> <model dir> 0"` runs it (about 75 minutes on 4 cores).
+### LongMemEval-S retrieval
+
+The recorded JVM run of the Kotlin engine with the app's 8-bit bge-small-en-v1.5 model reached **93.5% R_all@5**
+after the first 200 of 470 answerable questions in the cleaned dataset. That progress figure is the share of questions
+where all evidence sessions were in the top five. The run stopped before the harness printed its final metrics.
+A full-suite result and on-device measurements are still pending.
+
+Download the [cleaned LongMemEval-S JSON](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json),
+then run from `android/` with the model assets prepared.
+
+```sh
+./gradlew :engine:bench -Pargs="/path/to/longmemeval_s_cleaned.json app/src/main/assets/model 200"
+```
+
+Use `0` in place of `200` to run all answerable questions. The harness indexes the non-empty turns, skips duplicate
+texts, and ranks each session by its best matching turn. The final JSON reports R_any, R_all, and NDCG at 3, 5, and 10.
 
 ## Building it
 
@@ -85,11 +96,16 @@ cd android
 python scripts/prepare_model.py      # downloads BAAI's model (sha256-checked) and makes the 8-bit copy
 ./gradlew :engine:test               # engine tests; set QENLO_MODEL_DIR=app/src/main/assets/model for the embedding ones
 ./gradlew :app:assembleDebug         # the APK, in app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest     # Compose and Robolectric regression tests
 ./gradlew :app:recordRoborazziDebug  # pictures of every screen, in app/build/outputs/roborazzi/
 ```
 
 The `:app` module only loads when an Android SDK is installed, so the engine builds and tests without one.
-GitHub Actions (`.github/workflows/android.yml`) runs all of the above and uploads the APK and the screenshots.
+GitHub Actions (`.github/workflows/android.yml`) builds the APK and uploads it with the screenshots.
+
+To run the real save and recall smoke test with the packaged model and Android SQLite, connect an arm64 or x86_64
+Android device or emulator and run `./gradlew :app:connectedDebugAndroidTest`. The test writes a uniquely named
+sample memory to the debug app's database.
 
 ## What's next
 

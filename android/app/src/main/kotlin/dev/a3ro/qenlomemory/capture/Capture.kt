@@ -82,7 +82,7 @@ class ShareActivity : ComponentActivity() {
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
             .distinct().joinToString("\n").trim()
         val source = sourceApp()
-        setContent { QenloTheme { Sheet(::finish) { NewMemoryHost(source, text, ::finish) } } }
+        setContent { QenloTheme { Sheet(::finish) { NewMemoryHost(source, text, onDone = ::finish) } } }
     }
 }
 
@@ -93,7 +93,7 @@ class RememberTextActivity : ComponentActivity() {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty().trim()
         val source = sourceApp()
         setResult(RESULT_CANCELED)
-        setContent { QenloTheme { Sheet(::finish) { NewMemoryHost(source, text, ::finish) } } }
+        setContent { QenloTheme { Sheet(::finish) { NewMemoryHost(source, text, onDone = ::finish) } } }
     }
 }
 

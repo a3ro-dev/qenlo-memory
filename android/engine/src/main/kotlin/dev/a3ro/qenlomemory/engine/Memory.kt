@@ -49,13 +49,30 @@ interface Journal {
     fun insert(memory: Memory, vector: FloatArray)
     fun update(memory: Memory)                  // supersession, contested/tentative flags; the vector may be dropped
     fun delete(id: Long)
-    fun <T> transaction(block: () -> T): T = block()
+    /** Roll back every journal change if the block or commit fails. */
+    fun <T> transaction(block: () -> T): T
 }
 
 class InMemoryJournal : Journal {
     val rows = LinkedHashMap<Long, Memory>()
     val vectors = HashMap<Long, FloatArray>()
     private var last = 0L
+    override fun <T> transaction(block: () -> T): T {
+        val savedRows = LinkedHashMap(rows)
+        val savedVectors = HashMap(vectors)
+        val savedLast = last
+        try {
+            return block()
+        } catch (failure: Throwable) {
+            rows.clear()
+            rows.putAll(savedRows)
+            vectors.clear()
+            vectors.putAll(savedVectors)
+            last = savedLast
+            throw failure
+        }
+    }
+
     override fun load() = rows.values.map { it to vectors[it.id] }
     override fun nextId() = ++last
     override fun insert(memory: Memory, vector: FloatArray) { rows[memory.id] = memory; vectors[memory.id] = vector }
