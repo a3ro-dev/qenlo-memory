@@ -52,6 +52,8 @@ def normalize(items: list) -> list[dict]:
         if not text:
             continue
         row = {"text": text, "kind": it.get("kind") if it.get("kind") in KINDS else "semantic"}
+        if it.get("tentative") or it.get("contested_by"):
+            row["tentative"] = True  # source ids cannot safely identify a disagreement in the new store
         for field in ("agent", "project", "key"):
             if isinstance(it.get(field), str) and it[field]:
                 row[field] = it[field]

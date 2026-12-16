@@ -241,8 +241,8 @@ $ qenlo-memory recall "daemon port"
       <caption>100 agents, calls, failures and latency</caption>
       <thead><tr><th scope="col"></th><th scope="col">calls</th><th scope="col">failures</th><th scope="col">calls/s</th><th scope="col">p50</th></tr></thead>
       <tbody>
-        <tr><th scope="row">mixed sessions, 0.4 write path</th><td>3,259</td><td>0</td><td>48.9</td><td>1.9 s</td></tr>
-        <tr><th scope="row">mixed sessions, 0.5</th><td>3,259</td><td>0</td><td>79.5</td><td>1.13 s</td></tr>
+        <tr><th scope="row">mixed sessions, 0.5 before embedding requests were pooled</th><td>3,259</td><td>0</td><td>48.9</td><td>1.9 s</td></tr>
+        <tr><th scope="row">mixed sessions, 0.5 with pooling</th><td>3,259</td><td>0</td><td>~70</td><td>~1.25 s</td></tr>
         <tr><th scope="row">all 100 writing 10 each at once, 0.5</th><td>1,000</td><td>0</td><td>~75</td><td>1.2 s</td></tr>
       </tbody>
     </table>

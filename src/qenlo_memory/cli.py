@@ -16,7 +16,7 @@ HOME = Path(os.environ.get("QENLO_MEMORY_HOME", Path.home() / ".qenlo-memory"))
 PORT = int(os.environ.get("QENLO_MEMORY_PORT", "7437"))
 URL = f"http://127.0.0.1:{PORT}"
 OPS = {"remember", "remember_many", "recall", "recent", "history", "review", "forget", "export", "stats", "context",
-       "confirm", "pending", "changes", "check"}
+       "confirm", "pending", "changes", "check", "facets", "lookup"}
 # a hidden console instead of none: children of a console-less process get a fresh, visible window.
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -89,9 +89,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def alive() -> bool:
     try:
-        with urllib.request.urlopen(URL + "/health", timeout=2):
-            return True
-    except OSError:
+        with urllib.request.urlopen(URL + "/health", timeout=1) as r:
+            return json.load(r).get("ok") is True
+    except (OSError, ValueError, AttributeError):
         return False
 
 
@@ -118,22 +118,44 @@ def ensure_daemon(wait: float = 180) -> None:
 
 
 def call(op: str, **body):
-    ensure_daemon()
+    # Session hooks must give control back even when the model is cold or stalled.
+    hook = op == "context" and not body.get("query")
+    ensure_daemon(wait=2 if hook else 180)
     request = urllib.request.Request(
         f"{URL}/{op}", json.dumps(body).encode(),
         {"Content-Type": "application/json", "Authorization": "Bearer " + token()},
     )
     try:
-        with urllib.request.urlopen(request, timeout=300) as r:
+        with urllib.request.urlopen(request, timeout=2 if hook else 300) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise RuntimeError("daemon token mismatch. Check QENLO_MEMORY_HOME and QENLO_MEMORY_PORT.") from None
+        if e.code == 404:
+            raise RuntimeError(f"daemon lacks {op}. Restart it with qenlo-memory stop, then retry.") from None
         raise RuntimeError(json.load(e).get("error", str(e))) from None
 
 
 def project_of(cwd: str | os.PathLike | None) -> str:
     path = Path(cwd or os.getcwd()).resolve()
     boring = {Path.home().resolve(), Path(path.anchor)}
-    return "" if path in boring or "system32" in str(path).lower() else path.name
+    for parent in (path, *path.parents):
+        if parent in boring:
+            break
+        git = parent / ".git"
+        if git.is_dir():
+            return parent.name
+        if git.is_file():
+            # A linked worktree's folder often includes the feature branch.
+            try:
+                pointer = git.read_text(encoding="utf-8").strip()
+                target = parent / pointer.removeprefix("gitdir: ").strip()
+                if pointer.startswith("gitdir: ") and target.parent.name == "worktrees" and target.is_dir():
+                    return target.resolve().parents[2].name
+            except (OSError, UnicodeError):
+                pass
+            return parent.name
+    return "" if path in boring or path.name.lower() == "system32" else path.name
 
 
 # what each client calls itself in the MCP handshake, mapped to the name you'd use.
@@ -149,9 +171,12 @@ CLIENTS = {
 def shell_agent() -> str:
     """which harness's shell is running us. AI_AGENT is the shared convention ("claude-code_2-1-281_agent"),
     the rest are what each harness sets for its own commands."""
+    if os.environ.get("QENLO_MEMORY_AGENT"):
+        return os.environ["QENLO_MEMORY_AGENT"]
     if os.environ.get("AI_AGENT"):
         return os.environ["AI_AGENT"].split("_")[0]
-    known = {"CLAUDECODE": "claude-code", "GEMINI_CLI": "gemini-cli", "CODEX_SANDBOX": "codex", "CURSOR_AGENT": "cursor"}
+    known = {"CLAUDECODE": "claude-code", "GEMINI_CLI": "gemini-cli", "CODEX_SANDBOX": "codex", "CURSOR_AGENT": "cursor",
+             "CODEX_THREAD_ID": "codex", "OPENCODE": "opencode", "PI_CODING_AGENT_DIR": "pi"}
     return next((name for var, name in known.items() if os.environ.get(var)), "cli")
 
 
@@ -169,23 +194,27 @@ def show(rows: list[dict]) -> str:
     return "\n".join(map(line, rows)) or "no memories matched."
 
 
-def saved(r: dict) -> str:
+def saved(r: dict, *, mcp: bool = False) -> str:
     """the plain reply to a remember, for agents: what happened, then anything it may have made stale."""
     from .store import line
 
     head = f"already remembered as #{r['id']} (by {r['agent']})" if r.get("duplicate") else f"remembered #{r['id']}"
+    mid = r["id"]
+    history = f"history(id={mid})" if mcp else f"qenlo-memory history {mid}"
+    confirm = f"confirm(id={mid})" if mcp else f"qenlo-memory confirm {mid}"
+    replace = "replaces=<id>" if mcp else "--replaces <id>"
     if r.get("replaced"):
-        head += f", replacing #{r['replaced']} (see: qenlo-memory history {r['id']})"
+        head += f", replacing #{r['replaced']} (see {history})"
     if r.get("tentative"):
-        head += f" as tentative: kept out of session context until someone runs confirm {r['id']}"
+        head += f" as tentative. Verify before using {confirm}."
     clash = [m for m in r.get("related") or [] if m.get("conflict")]
     if clash:
-        head += (f"\nCONFLICT: #{r['id']} seems to contradict these; they stay live, marked possibly stale. if it updates"
-                 " one, run the same remember again with --replaces <id>; if both hold, confirm <id>:\n"
+        verify = f"confirm(id=<older id>, expect={mid})" if mcp else f"qenlo-memory confirm <older id> --expect {mid}"
+        head += (f"\nCONFLICT: #{mid} may contradict these older notes. Review both. If this updates one, repeat remember"
+                 f" with {replace}. If both hold, use {verify}.\n"
                  + "\n".join(f"{line(m)}  <- {m['conflict']}" for m in clash))
     if rest := [m for m in r.get("related") or [] if not m.get("conflict")]:
-        head += (f"\nrelated memories. if #{r['id']} updates one of them, run the same remember again with"
-                 " --replaces <id>; if one is simply wrong, forget it:\n" + show(rest))
+        head += f"\nRelated memories. If #{mid} updates one, repeat remember with {replace}.\n" + show(rest)
     return head
 
 
@@ -254,8 +283,16 @@ def hook(event: str, agent: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    try:
+        run(argv)
+    except (RuntimeError, OSError) as e:
+        raise SystemExit(f"qenlo-memory: {e}") from None
+
+
+def run(argv: list[str] | None = None) -> None:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="qenlo-memory", description="one memory for all your coding agents")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("serve", help="run the daemon in the foreground")
@@ -263,7 +300,7 @@ def main(argv: list[str] | None = None) -> None:
     h = sub.add_parser("hook", help="called by agent hooks")
     h.add_argument("event", choices=["start", "prompt"])
     h.add_argument("--agent", required=True)
-    r = sub.add_parser("remember")
+    r = sub.add_parser("remember", help="save or update one fact")
     r.add_argument("text")
     r.add_argument("--kind", default="semantic")
     r.add_argument("--project", default="")
@@ -283,10 +320,10 @@ def main(argv: list[str] | None = None) -> None:
     ck = sub.add_parser("check", help="flag lines of a diff/plan/answer (file or - for stdin) that contradict memories; exit 1 if any")
     ck.add_argument("file", nargs="?", default="-")
     ck.add_argument("--project", default=None)
-    q = sub.add_parser("recall")
+    q = sub.add_parser("recall", help="search by meaning and exact words")
     q.add_argument("query")
     q.add_argument("-k", type=int, default=8)
-    n = sub.add_parser("recent")
+    n = sub.add_parser("recent", help="show the latest memories")
     n.add_argument("-n", type=int, default=20)
     for s in (q, n):
         s.add_argument("--kind", default="")
@@ -303,15 +340,33 @@ def main(argv: list[str] | None = None) -> None:
     im.add_argument("--agent", default="import")
     im.add_argument("--to", metavar="URL", help="a deployed qenlo-memory-server instead of this machine, like https://you.fly.dev/mcp")
     im.add_argument("--key", help="the server's key (default: QENLO_MEMORY_KEY)")
-    sub.add_parser("stats")
+    sub.add_parser("stats", help="store and embedding diagnostics")
+    sub.add_parser("facets", help="list project, agent and kind names with counts")
+    brief = sub.add_parser("context", help="get a bounded briefing for this repo and task")
+    brief.add_argument("query", nargs="?", default="")
+    brief.add_argument("--project", default=".")
+    brief.add_argument("--budget", type=int, default=6000, help="maximum characters (500–20000)")
+    lk = sub.add_parser("lookup", help="read a current key before using remember --expect")
+    lk.add_argument("key")
+    lk.add_argument("--project", default="")
     sub.add_parser("stop", help="stop the daemon")
     m = sub.add_parser("models", help="embedding models; `models use <name>` switches and re-embeds")
     m.add_argument("action", nargs="?", choices=["use"])
     m.add_argument("name", nargs="?")
     i = sub.add_parser("install", help="link the brain, rules, skill and hooks into every agent found")
     i.add_argument("--dry-run", action="store_true")
-    i.add_argument("--mcp", action="store_true", help="also wire the MCP server (needs qenlo-memory[mcp])")
+    i.add_argument("--mcp", action="store_true", help="also wire the MCP server")
+    for name in ("remember", "recall", "recent", "lookup", "history", "pending", "changes", "check",
+                 "review", "confirm", "forget", "stats", "facets"):
+        parser = sub.choices[name]
+        parser.add_argument("--json", action="store_true", help="emit the result as JSON on stdout")
+        parser.epilog = "Use --project . for the current repository." if name in {
+            "remember", "recall", "recent", "lookup", "pending", "changes", "check", "review"} else None
     a = p.parse_args(argv)
+    if getattr(a, "project", None) == ".":
+        a.project = project_of(None)
+        if not a.project:
+            p.error("no current project here. Pass an explicit --project name.")
     from . import look
 
     # a terminal gets the pretty version. agents pipe us, and they get the plain lines they parse.
@@ -328,31 +383,56 @@ def main(argv: list[str] | None = None) -> None:
             hook(a.event, a.agent)
         except Exception as e:  # a memory hiccup must never block the user's prompt
             print(f"qenlo-memory hook skipped: {e}", file=sys.stderr)
-    elif a.cmd == "remember":
+    elif a.cmd == "context":
+        print(call("context", project=a.project, query=a.query, budget=a.budget) or "no verified context yet.")
+    elif a.cmd in OPS - {"export", "remember_many", "context"}:
+        body = vars(a).copy()
+        op, as_json = body.pop("cmd"), body.pop("json")
+        if op == "check":
+            file = body.pop("file")
+            body["text"] = sys.stdin.read() if file == "-" else Path(file).read_text(encoding="utf-8", errors="replace")
+            if body["project"] is None:
+                body["project"] = project_of(None)
         try:
-            r = call("remember", text=a.text, kind=a.kind, agent=a.agent, project=a.project, replaces=a.replaces, key=a.key,
-                     expect=a.expect, tentative=a.tentative, strict=a.strict)
+            result = call(op, **body)
         except RuntimeError as e:
-            raise SystemExit(f"not saved: {e}") from None
-        if not look.COLOR:
-            print(saved(r))
+            if op == "remember":
+                raise SystemExit(f"not saved: {e}") from None
+            raise
+        if as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        elif op == "remember":
+            r = result
+            if not look.COLOR:
+                print(saved(r))
+            else:
+                what = f"already remembered as #{r['id']}" if r.get("duplicate") else f"remembered #{r['id']}"
+                detail = f"{r['kind'].replace('_', ' ')} · by {r['agent']}" + (f" · replaces #{r['replaced']}" if r.get("replaced") else "")
+                print(look.done(what, detail))
+                if r.get("related"):
+                    print(look.related(r))
+        elif op == "lookup":
+            print(rows([result]) if result else "key is empty. Use --expect 0 to create it.")
+        elif op == "review":
+            tip = 'if a later one updates an earlier one: qenlo-memory remember "<later text>" --replaces <earlier id>'
+            print("\n\n".join(f"group {n} (oldest first). {tip}\n{rows(g)}" for n, g in enumerate(result, 1))
+                  or "nothing looks duplicated.")
+        elif op == "confirm":
+            print(f"confirmed #{result['id']}")
+        elif op == "pending":
+            print(rows(result) if result else "nothing waits on a decision.")
+        elif op == "changes":
+            print(changed(result))
+        elif op == "check":
+            print(checked(result))
+        elif op == "forget":
+            print(look.done(f"forgot #{result['id']}", result["text"][:70]) if look.COLOR else f"forgot #{result['id']}")
+        elif op in ("stats", "facets"):
+            print(look.stats(result) if look.COLOR and op == "stats" else json.dumps(result, indent=2, ensure_ascii=False))
         else:
-            what = f"already remembered as #{r['id']}" if r.get("duplicate") else f"remembered #{r['id']}"
-            detail = f"{r['kind'].replace('_', ' ')} · by {r['agent']}" + (f" · replaces #{r['replaced']}" if r.get("replaced") else "")
-            print(look.done(what, detail))
-            if r.get("related"):
-                print(look.related(r))
-    elif a.cmd == "recall":
-        print(rows(call("recall", query=a.query, kind=a.kind, agent=a.agent, project=a.project, k=a.k)))
-    elif a.cmd == "recent":
-        print(rows(call("recent", n=a.n, kind=a.kind, agent=a.agent, project=a.project)))
-    elif a.cmd == "history":
-        print(rows(call("history", id=a.id)))
-    elif a.cmd == "review":
-        groups = call("review", project=a.project)
-        tip = 'if a later one updates an earlier one: qenlo-memory remember "<later text>" --replaces <earlier id>'
-        print("\n\n".join(f"group {n} (oldest first). {tip}\n{rows(g)}" for n, g in enumerate(groups, 1))
-              or "nothing looks duplicated.")
+            print(rows(result))
+        if op == "check":
+            raise SystemExit(1 if result else 0)
     elif a.cmd == "export":
         for m in call("export"):
             print(json.dumps(m, ensure_ascii=False))
@@ -376,23 +456,6 @@ def main(argv: list[str] | None = None) -> None:
         else:
             r = call("remember_many", items=items, agent=a.agent)
         print(f"imported {r['added']} memories, skipped {r['skipped']} already there")
-    elif a.cmd == "confirm":
-        print(f"confirmed #{call('confirm', id=a.id, expect=a.expect)['id']}")
-    elif a.cmd == "pending":
-        print(rows(w) if (w := call("pending", project=a.project)) else "nothing waits on a decision.")
-    elif a.cmd == "changes":
-        print(changed(call("changes", days=a.days, project=a.project)))
-    elif a.cmd == "check":
-        text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8", errors="replace")
-        hits = call("check", text=text, project=project_of(None) if a.project is None else a.project)
-        print(checked(hits))
-        raise SystemExit(1 if hits else 0)
-    elif a.cmd == "forget":
-        r = call("forget", id=a.id)
-        print(look.done(f"forgot #{r['id']}", r["text"][:70]) if look.COLOR else f"forgot #{r['id']}")
-    elif a.cmd == "stats":
-        s = call("stats")
-        print(look.stats(s) if look.COLOR else json.dumps(s, indent=2))
     elif a.cmd == "stop":
         stop()
     elif a.cmd == "models":

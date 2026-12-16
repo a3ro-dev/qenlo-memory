@@ -183,3 +183,22 @@ def test_key_lock_uses_msvcrt_without_fcntl(tmp_path, monkeypatch):
         assert calls == [(1, 1)]
         unlock()
     assert calls == [(1, 1), (0, 1)]
+
+
+def test_scoped_lookup_and_facets_over_mcp(server):
+    key = server["keys"].add("lookup-test")
+    def request(name, **args):
+        return tool(server["url"], name, args, key)
+
+    assert "expect=0" in request("lookup", key="branch", project="website")
+    assert "remembered #1" in request("remember", key="branch", project="website", text="main branch", expect=0)
+    assert "#1 " in request("lookup", key="branch", project="website")
+    assert "expect=0" in request("lookup", key="branch")
+    assert "website" in request("facets")
+    assert "not saved" in request("remember", key="branch", project="website", text="other branch", expect=0)
+    assert "remembered #2" in request("remember", text="the staging database listens on port 5432")
+    reply = request("remember", text="the staging database listens on port 5433")
+    assert "CONFLICT" in reply and "expect=3" in reply and "--replaces" not in reply
+    assert "main branch" in request("context", project="website")
+    assert "confirmed #2" not in request("confirm", id=2, expect=1)
+    assert "confirmed #2" in request("confirm", id=2, expect=3)

@@ -1,6 +1,6 @@
 # running qenlo-memory as a remote MCP server
 
-the normal install is local: one daemon on your machine, ollama doing the embeddings, agents talking to it through a stdio MCP server. that can't serve an agent that runs somewhere else: claude.ai, ChatGPT, a phone app, a CI job, or a teammate. `qenlo-memory-server` is the same store and the same ten tools behind an HTTPS endpoint.
+the normal install is local: one daemon on your machine, ollama doing the embeddings, agents talking to it through a stdio MCP server. that can't serve an agent that runs somewhere else: claude.ai, ChatGPT, a phone app, a CI job, or a teammate. `qenlo-memory-server` is the same store and the same memory tools behind an HTTPS endpoint.
 
 ## the plan in short
 
@@ -99,6 +99,8 @@ what it reads:
 
 - **json or json lines** (one file of either): items whose text is in `text` (qenlo-memory's own export), `memory` (mem0), `fact` (Zep), `content` or `value` (Letta's memory blocks). a list, or a dict holding the list under `results`, `memories`, `facts`, `edges`, `blocks`, `data` or `items`. the date comes from `created`, `created_at`, `valid_at` or `updated_at`. `kind`, `project` and `key` carry over when they're there; memories that a newer one replaced are left out.
 - **markdown or plain text**: one memory per line or bullet; headings, tables and code blocks are skipped, and an indented line joins the bullet above it. paste a ChatGPT or Claude memory list copied from their settings into a file, or point it at your own notes.
+
+Imported tentative and disputed notes stay tentative until you verify them. Conflicting values for the same key and project stop a batch. Read the current value with `lookup` and resolve it before retrying.
 
 on a server the same thing is the `import_memories` tool, up to 500 memories a call.
 

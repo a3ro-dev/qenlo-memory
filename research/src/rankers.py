@@ -273,18 +273,10 @@ def episode_boost(idx, q, qv, lam=0.5, top_sessions=3):
 
 # --- H5: session-level evidence. a session that matches the query in several turns is more likely to hold
 # the answer than one with a single lucky turn, which matters most when every gold session has to be found.
-def _lexical(pairs):
-    """bm25 scaling exactly as qenlo_memory.store._lexical: over the best score, damped when that score is
-    below 1 (fts5 floors the idf of very common words near 1e-6)."""
-    hi = max((s for _, s in pairs), default=0)
-    return {i: s / hi * min(1.0, hi) for i, s in pairs} if hi > 0 else {}
-
-
-def _turn_scores64(idx, q, qv, k=64, lex=_norm, tw=None):
-    """_turn_scores with a k-candidate pool per channel. lex=_lexical and tw=_store_time_window give Store.recall's
-    fusion; the default tw is this file's research time_window."""
-    d, l = _norm(idx.dense(qv, k=k)), lex(idx.lexical(q.text, k=k))
-    w = (tw or time_window)(q.text, q.when)
+def _turn_scores64(idx, q, qv, k=64):
+    """_turn_scores with a k-candidate pool per channel."""
+    d, l = _norm(idx.dense(qv, k=k)), _norm(idx.lexical(q.text, k=k))
+    w = time_window(q.text, q.when)
     t = _norm(idx.dense(qv, k=20, lo=w[0], hi=w[1])) if w else {}
     return {i: 0.5 * d.get(i, 0) + 0.5 * l.get(i, 0) + 0.25 * t.get(i, 0) for i in d.keys() | l.keys() | t.keys()}
 
@@ -314,21 +306,20 @@ def time_interp_64(idx, q, qv):
     return sorted(s, key=s.get, reverse=True)
 
 
-def _store_time_window(text, now_ms):
-    """Store.recall's own time parser (word-bounded "today", unlike time_window above). On LongMemEval-S and LoCoMo
-    the two return the same window for every question, so earlier recall_prod numbers are unchanged."""
-    from qenlo_memory.store import time_window as store_time_window
+def _recall_prod(idx, q, qv, pool):
+    from qenlo_memory.store import rank, time_window as store_time_window
 
-    return store_time_window(text, now_ms)
+    d, l = idx.dense(qv, k=pool), idx.lexical(q.text, k=pool)
+    w = store_time_window(q.text, q.when)
+    t = idx.dense(qv, k=20, lo=w[0], hi=w[1]) if w else []
+    return ids(rank(d, l, t))
 
 
 def recall_prod(idx, q, qv):
-    """Store.recall's fusion: 64-candidate pools, min-max dense, store._lexical bm25, 20-row time-window channel."""
-    s = _turn_scores64(idx, q, qv, lex=_lexical, tw=_store_time_window)
-    return sorted(s, key=s.get, reverse=True)
+    """Store.recall's fusion with its production candidate pools."""
+    return _recall_prod(idx, q, qv, pool=64)
 
 
 def recall_prod_50(idx, q, qv):
-    """recall_prod with the 50-candidate pool Store.recall used before the 64 change: the control for it."""
-    s = _turn_scores64(idx, q, qv, k=50, lex=_lexical, tw=_store_time_window)
-    return sorted(s, key=s.get, reverse=True)
+    """Production fusion with the older 50-candidate pools."""
+    return _recall_prod(idx, q, qv, pool=50)

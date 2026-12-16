@@ -1,0 +1,37 @@
+name: Python tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Start Ollama and load the default embedding model
+        if: runner.os == 'Linux'
+        run: |
+          docker run --detach --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.12.3
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://localhost:11434/api/version
+          docker exec ollama ollama pull snowflake-arctic-embed:33m
+      - name: Run tests with Ollama
+        if: runner.os == 'Linux'
+        run: uv run --locked pytest -q tests
+      - name: Run tests without Ollama
+        if: runner.os != 'Linux'
+        run: uv run --locked pytest -q tests --ignore=tests/test_smoke.py
