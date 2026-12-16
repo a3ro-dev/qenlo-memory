@@ -119,16 +119,18 @@ def save_text(path: Path, text: str, *, backup: bool = True) -> None:
     existed = path.exists()
     if existed and backup:
         bak = path.with_name(path.name + ".bak")
-        with path.open("rb") as original:
-            try:
-                copy = bak.open("xb")
-            except FileExistsError:
-                pass  # Includes dangling backup symlinks.
-            else:
-                with copy:
-                    if os.name != "nt":
-                        os.chmod(bak, path.stat().st_mode & 0o777)
-                    shutil.copyfileobj(original, copy)
+        # Windows can follow a dangling symlink even on exclusive creation.
+        if not bak.is_symlink():
+            with path.open("rb") as original:
+                try:
+                    copy = bak.open("xb")
+                except FileExistsError:
+                    pass
+                else:
+                    with copy:
+                        if os.name != "nt":
+                            os.chmod(bak, path.stat().st_mode & 0o777)
+                        shutil.copyfileobj(original, copy)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
     try:

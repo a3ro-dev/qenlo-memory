@@ -27,7 +27,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           docker run --detach --name ollama -p 127.0.0.1:11434:11434 ollama/ollama:0.12.3
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://localhost:11434/api/version
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://localhost:11434/api/version
           docker exec ollama ollama pull snowflake-arctic-embed:33m
       - name: Run tests with Ollama
         if: runner.os == 'Linux'
