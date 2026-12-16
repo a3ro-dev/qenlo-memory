@@ -39,9 +39,9 @@ jobs:
       - name: start it and call it over MCP
         run: |
           docker run -d --name qm -p 8080:8080 -e QENLO_MEMORY_TOKEN=ci-token qenlo-memory-server
+          trap "docker logs qm" EXIT
           for i in $(seq 30); do curl -fs localhost:8080/health && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/mcp)" = 401
           curl -fs localhost:8080/mcp -H 'Authorization: Bearer ci-token' -H 'Content-Type: application/json' \
             -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"text":"ci was here"}}}' | tee /dev/stderr | grep -q 'remembered #1'
-          docker logs qm

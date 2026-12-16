@@ -30,6 +30,19 @@ qenlo publishes wheels for windows x64, linux x86_64 and apple silicon macs. int
 
 then restart your agents. run the same line again to upgrade. the upgrade rewrites the brain, and every agent sees it through its links. on windows it stops the running copies of the MCP server first, because windows won't replace files that are in use.
 
+## pick up another agent’s work
+
+```sh
+qenlo-memory context "finish the release" --project . --budget 2000
+qenlo-memory facets
+qenlo-memory recall "release checks" --project . --json
+qenlo-memory lookup release.branch --project . --json
+```
+
+Run these from anywhere in the checkout. The briefing puts task matches first, includes recent work and preferences, and leaves tentative or disputed text for review. A missing key returns `null`. Use the current ID with `remember --key release.branch --expect <id>` in the same project, or 0 to create the key. If the ID changed, read it again before writing.
+
+For agents without a shell, use the MCP tools `context`, `facets`, `recall` and `lookup`. Pass the repository name on a remote server. See the [agent guide](skills/qenlo-memory/SKILL.md), [integration index](docs/integration.md) and [Android app](android/README.md).
+
 ## what it wires up
 
 ```
@@ -125,7 +138,7 @@ for facts that are made to change, the agent can name the slot instead: `--key s
 
 memories saved before any of this are append-only. `qenlo-memory review` groups the ones that look like the same fact written twice, using qenlo's exact search over every memory, so an agent can link the stale ones. on my own 243 memories it found 31 groups. the first one was a release that one memory called "not merged to prod" and a later one called "deployed".
 
-`qenlo-memory export` writes everything as json lines, replaced versions included, and `qenlo-memory import <file>` reads that back. it also reads mem0, Zep and Letta exports, and markdown or text with one memory per line, like a ChatGPT or Claude memory list pasted into a file. `--to <url>` imports into a deployed server instead ([docs/deploy.md](docs/deploy.md#moving-memories-in)).
+`qenlo-memory export` writes everything as json lines, replaced versions included, and `qenlo-memory import <file>` restores current notes only. Disputed notes return as tentative. Resolve key collisions before retrying a rejected batch. it also reads mem0, Zep and Letta exports, and markdown or text with one memory per line, like a ChatGPT or Claude memory list pasted into a file. `--to <url>` imports into a deployed server instead ([docs/deploy.md](docs/deploy.md#moving-memories-in)).
 
 ### conflicts, races and unreviewed notes (0.5)
 
@@ -150,8 +163,8 @@ then 100 agents at once, through the real daemon and real embeddings, on a copy 
 
 | 100 agents, real daemon + ollama | calls | failures | calls/s | p50 |
 |---|---|---|---|---|
-| mixed sessions, 0.4 write path | 3,259 | 0 | 48.9 | 1.9 s |
-| mixed sessions, 0.5 | 3,259 | 0 | 79.5 | 1.13 s |
+| mixed sessions, 0.5 before embedding requests were pooled | 3,259 | 0 | 48.9 | 1.9 s |
+| mixed sessions, 0.5 with pooling | 3,259 | 0 | ~70 | ~1.25 s |
 | all 100 writing 10 each at once, 0.5 | 1,000 | 0 | ~75 | 1.2 s |
 | mixed, realistic pace (≤5 s between calls) | 1,315 | 0 | | recall 197 ms |
 

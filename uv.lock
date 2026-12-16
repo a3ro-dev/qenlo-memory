@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -1198,7 +1198,7 @@ requires-dist = [
     { name = "onnxruntime", marker = "python_full_version >= '3.11' and extra == 'server'", specifier = ">=1.20" },
     { name = "onnxruntime", marker = "python_full_version < '3.11' and extra == 'server'", specifier = ">=1.20,<1.24" },
     { name = "qenlo", specifier = "==0.1.0b2" },
-    { name = "tokenizers", marker = "extra == 'server'", specifier = ">=0.20" },
+    { name = "tokenizers", marker = "extra == 'server'", specifier = ">=0.20,<1" },
 ]
 provides-extras = ["server"]
 
