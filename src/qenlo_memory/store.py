@@ -184,7 +184,7 @@ def rank(dense: Sequence[tuple[int, float]], words: Sequence[tuple[int, float]],
          timed: Sequence[tuple[int, float]] = ()) -> list[tuple[int, float]]:
     """Fuse recall's dense, lexical and optional time-window channels, best first."""
     d, w, t = _norm(dense), _lexical(words), _norm(timed)
-    scores = {i: 0.5 * d.get(i, 0) + 0.5 * w.get(i, 0) + 0.25 * t.get(i, 0)
+    scores = {i: 0.5 * d.get(i, 0) + 0.5 * w.get(i, 0) + 0.4 * t.get(i, 0)
               for i in d.keys() | w.keys() | t.keys()}
     return sorted(scores.items(), key=lambda pair: pair[1], reverse=True)
 
