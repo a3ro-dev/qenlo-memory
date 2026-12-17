@@ -128,6 +128,8 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p>We also tested 1,536 LoCoMo questions. With bge-base, the first five sessions contained at least one relevant session for 91.34% of questions. Across the two datasets, we compared seven retrieval metrics with published results from six systems. qenlo-memory scored about 1.7 percentage points higher on both measures of complete retrieval, 0.76 points lower on LoCoMo hit@5 and within half a point on the other four. These gaps are smaller than the uncertainty from the number of questions: the 95% interval on the 92.34% figure runs from 89.6% to 94.4%. The systems also used different embedding models and question sets, so the comparison shows that qenlo-memory is in the same range as published LLM-free retrievers, not that it is better than them. We scored retrieval alone, without a language model reading or judging answers.</p>
 </section>
 
+<p class="note">Revision 2 changes the text only. No benchmark was rerun for it: the held-out split and the default-embedder run on LongMemEval-S that Section 6 asks for are still missing. The linked PDF and the figures have not been regenerated and show the earlier text.</p>
+
 <p class="note">qenlo-memory stores vectors in Qenlo, an embedded database, and exposes recall through a command-line tool, an MCP server and agent hooks. The database's speed measurements appear in <a href="https://a3ro-dev.github.io/qenlo/paper/">a separate paper</a>.</p>
 
 <h2><span class="num">1</span>Introduction</h2>
