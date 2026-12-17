@@ -126,8 +126,8 @@ def fig_gap():
                        label=s if s not in seen else None)
             seen.add(s)
         g = c["gap"]
-        word = "ahead" if g >= TIE else "behind" if g <= -TIE else "level"
-        ax.text(hi + 0.15, y, (f"ahead of the best by {abs(g):.2f}" if word == "ahead" else f"behind the best by {abs(g):.2f}") if word != "level" else f"level with the best ({g:+.2f})",
+        word = "higher" if g >= TIE else "lower" if g <= -TIE else "level"
+        ax.text(hi + 0.15, y, (f"{abs(g):.2f} above the best" if word == "higher" else f"{abs(g):.2f} below the best") if word != "level" else f"level with the best ({g:+.2f})",
                 va="center", fontsize=7.6, color=INK2)
     ax.set_yticks(ys, labels)
     ax.set_xlim(lo, hi)
@@ -234,7 +234,7 @@ def table_gaps():
     rows = []
     for c in CMP:
         g = c["gap"]
-        word = "ahead" if g >= TIE else "behind" if g <= -TIE else "tie"
+        word = "higher" if g >= TIE else "lower" if g <= -TIE else "tie"
         rows.append([c["bench"], c["metric"], f"{c['ours']:.2f}", f"{c['best'][1]:.1f} ({c['best'][0]})", f"{g:+.2f}", word])
     return html_table(head, rows)
 
