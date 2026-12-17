@@ -13,3 +13,4 @@ research/data/llmcache.sqlite-journal
 .design/
 research/data/models/
 deploy/.env
+research/data/heldout/cands_*.jsonl

@@ -74,7 +74,9 @@ def row(bench, ranker, model):
     return R[(SUITE[bench], ranker, model)]
 
 
-SHIP = {"lme": row("lme", "recall_prod", "bge-small-en-v1.5"), "locomo": row("locomo", "recall_prod", "bge-base-en-v1.5")}
+DEFAULT = "snowflake-arctic-embed-s"  # the store's default embedder; the headline uses it on both benchmarks
+SHIP = {"lme": row("lme", "recall_prod", DEFAULT), "locomo": row("locomo", "recall_prod", DEFAULT)}
+HELDOUT = {b: json.loads((ROOT / f"research/data/heldout/result_{b}.json").read_text()) for b in ("lme", "locomo")}
 
 
 def style():
@@ -171,7 +173,7 @@ def fig_types():
     ax = axes[0]
     ys = list(range(len(TYPE_ORDER)))[::-1]
     vals = [lme[t] for t in TYPE_ORDER]
-    ax.barh(ys, vals, height=0.62, color=[BLUE if v >= 99.9 else ORANGE for v in vals])
+    ax.barh(ys, vals, height=0.62, color=[ORANGE if v < 90 else BLUE for v in vals])
     for y, v in zip(ys, vals):
         ax.text(v - 1, y, f"{v:.1f}", va="center", ha="right", fontsize=8, color="white")
     ax.set_yticks(ys, [t.replace("single-session-", "single session, ").replace("-", " ") for t in TYPE_ORDER])
@@ -201,11 +203,11 @@ def f(v):
 def table_lme():
     head = ["System", "Embedder", "R_any@5", "R_all@5", "R_all@10", "NDCG@10"]
     rows = []
-    for ranker, model, name in (("recall_prod", "bge-small-en-v1.5", "<b>qenlo-memory, shipped</b>"),
+    for ranker, model, name in (("recall_prod", DEFAULT, "<b>qenlo-memory, shipped</b>"),
+                                ("recall_prod", "bge-small-en-v1.5", "qenlo-memory, shipped"),
                                 ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
-                                ("time_interp", "snowflake-arctic-embed:33m", "qenlo-memory, 0.4 ranker"),
                                 ("time_interp_64", "bge-small-en-v1.5", "qenlo-memory, benchmark-only variant"),
-                                ("dense", "bge-small-en-v1.5", "qenlo-memory, vectors only")):
+                                ("dense", DEFAULT, "qenlo-memory, vectors only")):
         d = row("lme", ranker, model)
         rows.append([name, MODELS[model]] + [f(d[m]) for m in head[2:]])
     for s, v in PUBLISHED["lme"].items():
@@ -216,8 +218,8 @@ def table_lme():
 def table_locomo():
     head = ["System", "Embedder", "hit@5", "recall@5", "hit@10", "NDCG@10"]
     rows = []
-    for ranker, model, name in (("recall_prod", "bge-base-en-v1.5", "<b>qenlo-memory, shipped</b>"),
-                                ("recall_prod", "snowflake-arctic-embed-s", "qenlo-memory, shipped"),
+    for ranker, model, name in (("recall_prod", DEFAULT, "<b>qenlo-memory, shipped</b>"),
+                                ("recall_prod", "bge-base-en-v1.5", "qenlo-memory, shipped"),
                                 ("recall_prod", "bge-small-en-v1.5", "qenlo-memory, shipped"),
                                 ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
                                 ("time_interp_64", "bge-base-en-v1.5", "qenlo-memory, benchmark-only variant")):
@@ -236,6 +238,24 @@ def table_gaps():
         g = c["gap"]
         word = "higher" if g >= TIE else "lower" if g <= -TIE else "tie"
         rows.append([c["bench"], c["metric"], f"{c['ours']:.2f}", f"{c['best'][1]:.1f} ({c['best'][0]})", f"{g:+.2f}", word])
+    return html_table(head, rows)
+
+
+def table_heldout():
+    """Shipped weights against the dev-best weights, on the held-out half of each benchmark."""
+    head = ["Benchmark", "Metric", "Shipped", "Dev-best", "Held-out test"]
+    rows = []
+    for bench, label in (("lme", "LongMemEval-S"), ("locomo", "LoCoMo")):
+        h = HELDOUT[bench]
+        for m in ("R_any@5", "R_all@5", "recall@5", "NDCG@10"):
+            t = h["tests"][m]
+            if "p" in t:
+                test = f"+{t['gained']} / −{t['lost']} questions, McNemar p = {t['p']:{'.3f' if t['p'] < 0.01 else '.2f'}}"
+            else:
+                test = f"{t['diff']:+.2f} [{t['lo']:+.2f}, {t['hi']:+.2f}]"
+            name = {"R_any@5": "R_any@5" if bench == "lme" else "hit@5", "R_all@5": "R_all@5"}.get(m, m)
+            rows.append([f"{label}, {h['n_test']} questions" if m == "R_any@5" else "", name,
+                         f"{h['test']['shipped'][m]:.2f}", f"{h['test']['dev_best'][m]:.2f}", test])
     return html_table(head, rows)
 
 
@@ -269,7 +289,7 @@ def main():
     fig_ablation()
     fig_types()
     src = (ROOT / "paper/paper.src.html").read_text(encoding="utf-8")  # the template is required
-    for key, fn in (("lme", table_lme), ("locomo", table_locomo), ("gaps", table_gaps)):
+    for key, fn in (("lme", table_lme), ("locomo", table_locomo), ("gaps", table_gaps), ("heldout", table_heldout)):
         src = src.replace(f"<!--TABLE:{key}-->", fn())
     src = keep_together(src)
     (OUT / "index.html").write_text(src, encoding="utf-8")
