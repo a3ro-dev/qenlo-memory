@@ -63,20 +63,25 @@ def load():
             continue
         if d.get("n", 0) < EXPECTED_N.get(d["suite"], 0):
             continue  # a partial run must not replace a complete one
-        rows[(d["suite"], d["ranker"], d["model"])] = d  # later rows replace earlier ones
+        rows[(d["suite"], d["ranker"], d["model"], d.get("time_weight"))] = d  # later rows replace earlier ones
     return rows
 
 
 R = load()
 
 
-def row(bench, ranker, model):
-    return R[(SUITE[bench], ranker, model)]
+SHIPPED_TW, EARLIER_TW = 0.4, 0.25  # time-window weight in recall's fusion: shipped since 18 Dec, and before
+
+
+def row(bench, ranker, model, tw=None):
+    if ranker == "recall_prod" and tw is None:
+        tw = SHIPPED_TW
+    return R[(SUITE[bench], ranker, model, tw)]
 
 
 DEFAULT = "snowflake-arctic-embed-s"  # the store's default embedder; the headline uses it on both benchmarks
 SHIP = {"lme": row("lme", "recall_prod", DEFAULT), "locomo": row("locomo", "recall_prod", DEFAULT)}
-HELDOUT = {b: json.loads((ROOT / f"research/data/heldout/result_{b}.json").read_text()) for b in ("lme", "locomo")}
+HELDOUT = json.loads((ROOT / "research/data/heldout/result_joint.json").read_text())
 
 
 def style():
@@ -143,11 +148,11 @@ def fig_gap():
 
 def fig_ablation():
     steps = [("dense", "Vectors only"), ("hybrid_rrf", "Vectors + BM25, rank fusion"),
-             ("time_interp", "+ time window, score fusion"), ("recall_prod", "Shipped settings")]
+             ("time_interp", "+ time window, score fusion"), ("recall_prod", "All three, time weight 0.25")]
     fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.3), sharey=True)
     for ax, (bench, metric, title) in zip(axes, (("lme", "R_all@5", "LongMemEval-S, R_all@5"),
                                                 ("locomo", "hit@5", "LoCoMo, hit@5"))):
-        vals = [row(bench, r, "all-minilm-l6-v2")[metric] for r, _ in steps]
+        vals = [row(bench, r, "all-minilm-l6-v2", EARLIER_TW if r == "recall_prod" else None)[metric] for r, _ in steps]
         ys = list(range(len(steps)))[::-1]
         ax.barh(ys, vals, height=0.62, color=["#c4c4c4"] * 3 + [BLUE])
         for y, v in zip(ys, vals):
@@ -203,12 +208,13 @@ def f(v):
 def table_lme():
     head = ["System", "Embedder", "R_any@5", "R_all@5", "R_all@10", "NDCG@10"]
     rows = []
-    for ranker, model, name in (("recall_prod", DEFAULT, "<b>qenlo-memory, shipped</b>"),
-                                ("recall_prod", "bge-small-en-v1.5", "qenlo-memory, shipped"),
-                                ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
-                                ("time_interp_64", "bge-small-en-v1.5", "qenlo-memory, benchmark-only variant"),
-                                ("dense", DEFAULT, "qenlo-memory, vectors only")):
-        d = row("lme", ranker, model)
+    for ranker, model, tw, name in (("recall_prod", DEFAULT, SHIPPED_TW, "<b>qenlo-memory, shipped</b>"),
+                                    ("recall_prod", DEFAULT, EARLIER_TW, "qenlo-memory, time weight 0.25"),
+                                    ("recall_prod", "bge-small-en-v1.5", EARLIER_TW, "qenlo-memory, time weight 0.25"),
+                                    ("recall_prod", "all-minilm-l6-v2", EARLIER_TW, "qenlo-memory, time weight 0.25"),
+                                    ("time_interp_64", "bge-small-en-v1.5", None, "qenlo-memory, benchmark-only variant"),
+                                    ("dense", DEFAULT, None, "qenlo-memory, vectors only")):
+        d = row("lme", ranker, model, tw)
         rows.append([name, MODELS[model]] + [f(d[m]) for m in head[2:]])
     for s, v in PUBLISHED["lme"].items():
         rows.append([f"{s}, published", EMBEDDER[s]] + [f(v.get(m)) for m in head[2:]])
@@ -218,12 +224,13 @@ def table_lme():
 def table_locomo():
     head = ["System", "Embedder", "hit@5", "recall@5", "hit@10", "NDCG@10"]
     rows = []
-    for ranker, model, name in (("recall_prod", DEFAULT, "<b>qenlo-memory, shipped</b>"),
-                                ("recall_prod", "bge-base-en-v1.5", "qenlo-memory, shipped"),
-                                ("recall_prod", "bge-small-en-v1.5", "qenlo-memory, shipped"),
-                                ("recall_prod", "all-minilm-l6-v2", "qenlo-memory, shipped"),
-                                ("time_interp_64", "bge-base-en-v1.5", "qenlo-memory, benchmark-only variant")):
-        d = row("locomo", ranker, model)
+    for ranker, model, tw, name in (("recall_prod", DEFAULT, SHIPPED_TW, "<b>qenlo-memory, shipped</b>"),
+                                    ("recall_prod", "bge-base-en-v1.5", SHIPPED_TW, "qenlo-memory, shipped"),
+                                    ("recall_prod", "bge-small-en-v1.5", SHIPPED_TW, "qenlo-memory, shipped"),
+                                    ("recall_prod", "all-minilm-l6-v2", SHIPPED_TW, "qenlo-memory, shipped"),
+                                    ("recall_prod", DEFAULT, EARLIER_TW, "qenlo-memory, time weight 0.25"),
+                                    ("time_interp_64", "bge-base-en-v1.5", None, "qenlo-memory, benchmark-only variant")):
+        d = row("locomo", ranker, model, tw)
         rows.append([name, MODELS[model]] + [f(d[m]) for m in head[2:]])
     for s, v in PUBLISHED["locomo"].items():
         rows.append([f"{s}, published", EMBEDDER[s] if s != "dig" else "nomic-embed-text"] +
@@ -242,8 +249,8 @@ def table_gaps():
 
 
 def table_heldout():
-    """Shipped weights against the dev-best weights, on the held-out half of each benchmark."""
-    head = ["Benchmark", "Metric", "Shipped", "Dev-best", "Held-out test"]
+    """Time weight 0.25 against 0.4 (chosen on both dev halves), on the held-out half of each benchmark."""
+    head = ["Benchmark", "Metric", "Weight 0.25", "Weight 0.4", "Held-out test"]
     rows = []
     for bench, label in (("lme", "LongMemEval-S"), ("locomo", "LoCoMo")):
         h = HELDOUT[bench]
