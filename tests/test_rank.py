@@ -34,8 +34,8 @@ def test_rank_preserves_production_fusion():
     assert rank([(1, -0.5), (2, -0.5)], [(3, 0.0)]) == [(1, 0.5), (2, 0.5)]
     fused = rank([(4, 0.2), (1, 0.8), (2, 0.56)],
                  [(3, 0.4), (1, 0.001)], [(2, 0.1), (4, 0.5)])
-    assert [i for i, _ in fused] == [1, 2, 4, 3]
-    assert [score for _, score in fused] == pytest.approx([0.5005, 0.3, 0.25, 0.2])
+    assert [i for i, _ in fused] == [1, 4, 2, 3]
+    assert [score for _, score in fused] == pytest.approx([0.5005, 0.4, 0.3, 0.2])
     assert rank([], [(1, 4.0), (2, 2.0)]) == [(1, 0.5), (2, 0.25)]
 
 

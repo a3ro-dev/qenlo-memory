@@ -161,7 +161,7 @@ A 22M-parameter embedding model is small enough to run anywhere, which also mean
 - Words: BM25 over SQLite's FTS5 index, scaled by the best hit and weighted by how strong that hit is—in a small store almost every word looks common, so raw BM25 turns into noise.
 - Time: when the query names a date or window ("yesterday", "last week", "in September", "3 days ago"), a second dense search restricted to that timestamp range in qenlo.
 
-The combined score is `0.5 * meaning + 0.5 * words + 0.25 * time` (normalized per query). The formula came out of a [closed-loop study](research/findings.md) of roughly sixty memory papers, tested on LoCoMo and LongMemEval with the default model:
+The combined score is `0.5 * meaning + 0.5 * words + 0.4 * time` (normalized per query). The formula came out of a [closed-loop study](research/findings.md) of roughly sixty memory papers, tested on LoCoMo and LongMemEval with the default model:
 
 | Ranker | LoCoMo facts R@5 | LoCoMo turns R@5 | LongMemEval-S recall@5 |
 | --- | ---: | ---: | ---: |
