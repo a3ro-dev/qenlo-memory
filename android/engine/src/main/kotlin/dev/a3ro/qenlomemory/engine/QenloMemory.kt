@@ -10,7 +10,7 @@ import java.time.ZoneId
  *  - words:   BM25 over the same 64, scaled by the best score and trusted only once that score is real evidence
  *  - time:    if the query names a time ("last week", "in March"), meaning again, but only over memories saved then
  *
- * score = 0.5 × meaning + 0.5 × words + 0.25 × time. The weights and the pool of 64 are store.py's, chosen there
+ * score = 0.5 × meaning + 0.5 × words + 0.4 × time. The weights and the pool of 64 are store.py's, chosen there
  * on LongMemEval-S (see research/src/rankers.py, recall_prod).
  *
  * What this engine is not: the qenlo Rust core. The phone search is exact and in plain Kotlin; with a few thousand
@@ -112,9 +112,7 @@ class QenloMemory(
             }
             val old = (explicit ?: slot)?.takeUnless { it.id == same?.id }
             val now = clock()
-            val nearby = if (replaces != null) emptyList() else related(vector, clean).filter {
-                it.memory.project == scope && it.memory.id != old?.id
-            }
+            val nearby = if (replaces != null) emptyList() else related(vector, clean, scope, old?.id)
             val conflicts = nearby.filter { it.conflict.isNotEmpty() }
             if (strict && conflicts.isNotEmpty() && same == null) {
                 throw Conflict("it seems to contradict " + conflicts.joinToString("; ") {
@@ -200,12 +198,12 @@ class QenloMemory(
         key.lowercase().split(KEY_WHITESPACE).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
 
     /** current memories probably about the same thing as a new text, closest first, at most 3. */
-    private fun related(vector: FloatArray, text: String): List<Related> =
-        vectors.search(vector, 4).filter { it.second >= relatedAt }.take(3).mapNotNull { (id, s) ->
+    private fun related(vector: FloatArray, text: String, project: String, old: Long?): List<Related> =
+        vectors.search(vector, 64).asSequence().filter { it.second >= relatedAt }.mapNotNull { (id, s) ->
             val m = rows[id] ?: return@mapNotNull null
-            if (m.text.lowercase() == text.lowercase()) null
+            if (m.project != project || !m.current || id == old || m.text.lowercase() == text.lowercase()) null
             else Related(m, Math.round(s * 1000) / 1000.0, Checks.contradicts(text, m.text))
-        }
+        }.take(3).toList()
 
     // Called under lock. Publish rows and both search indexes only after the journal commits.
     private fun <T> write(block: Changes.() -> T): T {
@@ -248,27 +246,54 @@ class QenloMemory(
 
     /** the k memories that best answer a query (k is kept between 1 and 64), best first. */
     fun recall(query: String, kind: Kind? = null, agent: String = "", project: String = "", k: Int = 8, now: Long = 0): List<Hit> =
-        rank(query, kind, now)
-            .filter { (agent.isEmpty() || it.memory.agent == agent) && (project.isEmpty() || it.memory.project == project) }
-            .take(k.coerceIn(1, 64))
+        rank(query, kind, now, agent, project).take(k.coerceIn(1, 64))
 
     /** every memory any channel found for the query, best first (recall before the cut to k). */
-    fun rank(query: String, kind: Kind? = null, now: Long = 0): List<Hit> {
+    fun rank(query: String, kind: Kind? = null, now: Long = 0, agent: String = "", project: String = ""): List<Hit> {
         val vector = embedder.embed(listOf(query), query = true)[0]
-        synchronized(lock) {
-            val pool = 64 // qenlo's largest k: a wider pool lets the two channels agree on more rows
-            val dense = norm(vectors.search(vector, pool, kind))
-            val lexical = lexical(words.search(query, pool) { kind == null || rows[it]?.kind == kind })
-            val window = TimeWindow.of(query, if (now != 0L) now else clock(), zone)
-            val timed = window?.let { (from, to) -> norm(vectors.search(vector, 20, kind, from, to)) } ?: emptyMap()
-            val score = HashMap<Long, Double>()
-            for (id in dense.keys + lexical.keys + timed.keys) {
-                score[id] = 0.5 * (dense[id] ?: 0.0) + 0.5 * (lexical[id] ?: 0.0) + 0.25 * (timed[id] ?: 0.0)
+        val ranked = synchronized(lock) {
+            fun eligible(id: Long): Boolean {
+                val m = rows[id] ?: return false
+                return m.current && (kind == null || m.kind == kind) && (agent.isEmpty() || m.agent == agent) &&
+                    (project.isEmpty() || m.project == project)
             }
-            // ties go to the older memory (python keeps them in set order, which is not defined)
-            return score.entries.sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key })
-                .mapNotNull { (id, s) -> rows[id]?.let { Hit(it, s) } }
+            val pool = 64
+            val dense = norm(vectors.search(vector, pool, kind).filter { eligible(it.first) })
+            val lexical = lexical(words.search(query, pool, ::eligible))
+            val window = TimeWindow.of(query, if (now != 0L) now else clock(), zone)
+            val timed = window?.let { (from, to) ->
+                norm(vectors.search(vector, 20, kind, from, to).filter { eligible(it.first) })
+            } ?: emptyMap()
+            (dense.keys + lexical.keys + timed.keys).map { id ->
+                Hit(rows.getValue(id), 0.5 * (dense[id] ?: 0.0) + 0.5 * (lexical[id] ?: 0.0) + 0.4 * (timed[id] ?: 0.0))
+            }.sortedWith(compareByDescending<Hit> { it.score }.thenBy { it.memory.id })
         }
+        return coverQuery(query, ranked)
+    }
+
+    // Same bounded bonus as store.rank. Keep the first hit and the original order on ties.
+    internal fun coverQuery(query: String, ranked: List<Hit>): List<Hit> {
+        if (ranked.size < 3) return ranked
+        val terms = Fts.contentWords(query)
+        if (terms.size < 2) return ranked
+        val pool = ranked.take(32).toMutableList()
+        val hits = pool.associate { (m, _) ->
+            val text = m.key?.let { "$it ${m.text}" } ?: m.text
+            m.id to Fts.contentWords(text.take(4096)).intersect(terms)
+        }
+        val first = pool.removeAt(0)
+        val covered = hits.getValue(first.memory.id)
+        val missing = hits.values.flatten().toMutableSet().apply { removeAll(covered) }
+        if (covered.isEmpty() || missing.isEmpty()) return ranked
+        val weight = 0.12 / missing.size
+        val out = mutableListOf(first)
+        while (missing.isNotEmpty() && pool.isNotEmpty()) {
+            fun adjusted(hit: Hit) = hit.score * (1 + weight * hits.getValue(hit.memory.id).count { it in missing })
+            val next = pool.removeAt(pool.indices.maxBy { adjusted(pool[it]) })
+            out.add(next.copy(score = minOf(first.score, adjusted(next))))
+            missing.removeAll(hits.getValue(next.memory.id))
+        }
+        return out + pool + ranked.drop(32)
     }
 
     // ---------------------------------------------------------------- reading and tidying

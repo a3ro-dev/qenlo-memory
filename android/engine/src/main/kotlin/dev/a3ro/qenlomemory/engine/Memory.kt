@@ -26,7 +26,7 @@ data class Memory(
     val current get() = supersededBy == null
 }
 
-/** A recall hit: the memory and its blended score (0.5 meaning + 0.5 words + 0.25 time, as store.recall). */
+/** A recall hit: the memory and its blended score (0.5 meaning + 0.5 words + 0.4 time before query coverage). */
 data class Hit(val memory: Memory, val score: Double)
 
 /** A current memory that is probably about the same thing as a new one, and why it may disagree ("" if not). */

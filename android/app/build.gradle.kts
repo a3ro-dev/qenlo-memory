@@ -15,7 +15,7 @@ android {
         applicationId = "dev.a3ro.qenlomemory"
         minSdk = 26 // Android 8: variable fonts, isShowingHintText, java.time
         targetSdk = 36
-        val release = "0.6.0"
+        val release = "0.7.0"
         val (major, minor, patch) = release.split(".").map { it.toInt() }
         require(major in 0..2099 && minor in 0..999 && patch in 0..999)
         versionCode = major * 1_000_000 + minor * 1000 + patch

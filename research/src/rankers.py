@@ -306,13 +306,18 @@ def time_interp_64(idx, q, qv):
     return sorted(s, key=s.get, reverse=True)
 
 
-def _recall_prod(idx, q, qv, pool):
+def _recall_prod(idx, q, qv, pool, *, coverage=True):
     from qenlo_memory.store import rank, time_window as store_time_window
 
     d, l = idx.dense(qv, k=pool), idx.lexical(q.text, k=pool)
     w = store_time_window(q.text, q.when)
     t = idx.dense(qv, k=20, lo=w[0], hi=w[1]) if w else []
-    return ids(rank(d, l, t))
+    return ids(rank(d, l, t, query=q.text, texts=idx.text if coverage else None))
+
+
+def recall_base(idx, q, qv):
+    """Three-channel fusion before 0.7 query coverage, for paired comparisons."""
+    return _recall_prod(idx, q, qv, pool=64, coverage=False)
 
 
 def recall_prod(idx, q, qv):

@@ -161,7 +161,13 @@ A 22M-parameter embedding model is small enough to run anywhere, which also mean
 - Words: BM25 over SQLite's FTS5 index, scaled by the best hit and weighted by how strong that hit is—in a small store almost every word looks common, so raw BM25 turns into noise.
 - Time: when the query names a date or window ("yesterday", "last week", "in September", "3 days ago"), a second dense search restricted to that timestamp range in qenlo.
 
-The combined score is `0.5 * meaning + 0.5 * words + 0.4 * time` (normalized per query). The formula came out of a [closed-loop study](research/findings.md) of roughly sixty memory papers, tested on LoCoMo and LongMemEval with the default model:
+The base score is `0.5 * meaning + 0.5 * words + 0.4 * time` (normalized per query).
+
+**New in 0.7.0** — When you ask about deployment and rollback, the best match stays first. If it only covers deployment, a close match about rollback can move ahead of another deployment note. The bonus is capped at 12% of the original score. It uses the existing candidates and needs no extra model calls.
+
+In `context`, task matches still come first. The recent section gives each writer a turn before showing a second note from the same writer. Tentative and disputed notes stay available through `recall` and `pending`. Overlapping requests for identical Ollama inputs share the embedding work, and every caller searches the live store.
+
+See the [design notes and 27 papers](research/multi-agent-0.7.md) for the tradeoffs. The numbers below predate 0.7.0. The [original fusion study](research/findings.md) used LoCoMo and LongMemEval with the default model.
 
 | Ranker | LoCoMo facts R@5 | LoCoMo turns R@5 | LongMemEval-S recall@5 |
 | --- | ---: | ---: | ---: |
@@ -248,11 +254,11 @@ Most of a recall is the Ollama embedding call; exact vector search at this size 
 
 ### Retrieval on CPU without an LLM (Dec 2026)
 
-I re-ran both retrieval benchmarks on a 4-vCPU Xeon with no GPU, computing embeddings locally on CPU with ONNX Runtime and using the same fusion shipped in `Store.recall` (`recall_prod`). These runs score retrieval only (whether the supporting sessions come back near the top), with no answer generation and no LLM judge.
+I re-ran both retrieval benchmarks on a 4-vCPU Xeon with no GPU, computing embeddings locally on CPU with ONNX Runtime and using the version of `recall_prod` available at the time. These runs score retrieval only (whether the supporting sessions come back near the top), with no answer generation and no LLM judge.
 
 ![qenlo-memory against the best published LLM-free number on each metric](docs/img/llm-free-retrieval.png)
 
-On the cleaned LongMemEval-S release (470 questions) with `bge-small-en-v1.5`, the shipped ranker scores **92.34 R_all@5** and **97.23 R_all@10**, ahead of every published LLM-free score I found (alirng/recall reports 90.6 and 95.5). It trails mnemoteca slightly on `R_any@5` (98.94 vs 99.2, roughly one question) and `NDCG@10` (94.81 vs 94.9). On LoCoMo with `bge-base-en-v1.5`, it ties dig and sits 0.76 points behind alirng/recall on `hit@5` (91.34 vs 92.1). Treating gaps under 0.5 points as ties, it leads on two of seven metrics by ~1.7 points, ties on four, and trails on one.
+On the cleaned LongMemEval-S release (470 questions) with `bge-small-en-v1.5`, the December 12 ranker scored **92.34 R_all@5** and **97.23 R_all@10**, ahead of every published LLM-free score I found (alirng/recall reports 90.6 and 95.5). It trails mnemoteca slightly on `R_any@5` (98.94 vs 99.2, roughly one question) and `NDCG@10` (94.81 vs 94.9). On LoCoMo with `bge-base-en-v1.5`, it ties dig and sits 0.76 points behind alirng/recall on `hit@5` (91.34 vs 92.1). Treating gaps under 0.5 points as ties, it leads on two of seven metrics by ~1.7 points, ties on four, and trails on one.
 
 Those headline runs use different embedders on each dataset. With the store's default weights (`snowflake-arctic-embed-s`), LoCoMo scores **91.80 hit@5**, **85.77 recall@5** and **80.38 NDCG@10**, level on the first two and 1.48 ahead on NDCG@10. LongMemEval-S has not been re-run with `snowflake-arctic-embed-s` and `recall_prod`; the 0.4 ranker with it trails alirng/recall and mnemoteca by 0.6 to 1.1 points on three of four metrics. Using `bge-small-en-v1.5` on both datasets gives two ahead, three level and two behind.
 
@@ -309,11 +315,11 @@ When I started this, qenlo was in alpha, and building `qenlo-memory` exposed fou
 - The Antigravity app and Antigravity IDE send the same client name; `agy` is distinguished via its parent process, while the other two both appear as `antigravity`.
 - Commands run from a shell whose harness sets none of the recognized environment variables are recorded as `by cli` unless `--agent` is passed.
 - Secret redaction is a regex for common key formats; it will miss custom formats or unusual tokens.
-- There is no consolidation, reranker or LLM in the loop. Updates rely on the calling agent passing `--replaces` or `--key`. The slot check catches conflicting values and flipped negations, not contradictions stated in different words or hedged wording like `"always"` changing to `"usually"`, and it never resolves conflicts on its own.
+- There is no automatic consolidation or LLM in the loop. Updates rely on the calling agent passing `--replaces` or `--key`. The slot check catches conflicting values and flipped negations, not contradictions stated in different words or hedged wording like `"always"` changing to `"usually"`, and it never resolves conflicts on its own.
 - `qenlo-memory check` flags contradictions; it does not block anything. Nothing stops an agent from ignoring a stored decision unless you wire `check` into CI or a hook.
 - A `possibly stale` label names only the newest disagreeing note. If a third note contradicts it later, the pointer moves to the newest one; earlier disagreements remain live memories but are no longer linked on the label.
 - The 100-agent load tests ran on one RTX 4050 laptop with Ollama and have not been reproduced on other hardware (`research/src/load.py`).
-- Features from 0.5 did not change recall ranking, and the 0.4 answer-accuracy numbers still stand: multi-session (48.9%) and temporal (62.4%) answers remain the weak spots due to readout (`research/findings.md`).
+- The 0.4 reader struggled with multi-session (48.9%) and temporal (62.4%) answers (`research/findings.md`). Retrieval and answer quality on 0.7.0 have yet to be benchmarked.
 
 ## Site, paper and tests
 

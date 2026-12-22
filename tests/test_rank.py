@@ -102,9 +102,28 @@ def test_research_ranker_uses_store_fusion(store, name, pool, monkeypatch):
         calls.append((k, lo, hi))
         return store._dense(vector, "", k, lo, hi)
 
-    index = SimpleNamespace(dense=dense, lexical=lambda text, k: store._words(text, "", k))
+    index = SimpleNamespace(dense=dense, lexical=lambda text, k: store._words(text, "", k),
+                            text={r["id"]: r["text"] for r in store.recent()})
     assert ranker(index, SimpleNamespace(text=query, when=when), qv) == [
         m["id"] for m in store.recall(query, now=when)
     ]
     assert calls == [(pool, None, None), (20, ms(11), ms(12) - 1)]
     assert [i for i, _ in store._dense(qv, "", 20, ms(11), ms(12) - 1)] == [1]
+
+
+def test_cover_unseen_terms_only_once():
+    words = [(1, 1.0), (2, .94), (3, .88), (4, .87)]
+    texts = {1: "deploy", 2: "deploy info", 3: "rollback", 4: "rollback info"}
+    hits = rank([], words, query="deploy and rollback", texts=texts)
+    assert [i for i, _ in hits] == [1, 3, 2, 4]
+    assert [score for _, score in hits] == pytest.approx([.5, .4928, .47, .435])
+    assert rank([], words, query="deploy", texts=texts) == rank([], words)
+    assert rank([], words, query="deploy and rollback", texts={**texts, 1: "deploy rollback"}) == rank([], words)
+
+
+def test_retired_and_out_of_scope_hits_cannot_set_score_range(store, monkeypatch):
+    old = store.remember("obsolete", project="p")["id"]
+    current = store.remember("current", project="p", replaces=old)["id"]
+    other = store.remember("other", project="q")["id"]
+    monkeypatch.setattr(store, "_dense", lambda *args: [(old, 1.), (other, .9), (current, .8)])
+    assert [(r["id"], r["score"]) for r in store.recall("topic", project="p")] == [(current, .5)]

@@ -42,7 +42,8 @@ gives every app. All of them start with a tap by you; nothing is logged in the b
 
 - **Recall**: the same three channels and weights as the desktop store. Meaning (cosine over the top 64, min-max
   scaled), exact words (SQLite FTS5's BM25 with the same Porter tokenizer, stop words and phrase matching), and a time
-  window for questions like "what did I say last week". Score = 0.5 meaning + 0.5 words + 0.25 time.
+  window for questions like "what did I say last week". Base score = 0.5 meaning + 0.5 words + 0.4 time.
+  Starting in 0.7.0 the top hit stays first and close matches can earn up to 12% extra for missing query terms.
 - **Remember**: the same rules for secrets (redacted), duplicates, keys, replacing an old version, related memories,
   contradictions, and "contested" marking.
 - **Embeddings**: bge-small-en-v1.5 made 8-bit (34 MB) with ONNX Runtime, on the phone's CPU.

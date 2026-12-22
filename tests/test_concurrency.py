@@ -90,3 +90,46 @@ def test_group_commit_isolation(tmp_path):
     s = Store(tmp_path, HashEmbed())  # nothing to repair on reopen
     assert s.vectors.stats().live_rows == 2 and s.db.execute("SELECT COUNT(*) FROM words")[0][0] == 2
     s.close()
+
+
+def test_identical_inflight_inputs_share_work_and_retry(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from qenlo_memory import models, store
+
+    started, release, joined = threading.Event(), threading.Event(), threading.Event()
+    calls = []
+
+    def embed(self, texts):
+        if texts == ["probe"]:
+            return [[1.0]]
+        calls.append(texts)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(5)
+            raise RuntimeError("retry me")
+        return [[2.0]]
+
+    monkeypatch.setattr(store.Embedder, "_embed", embed)
+    model = store.Embedder(models.Model("fake", 1, "", "", query="query: "))
+    with ThreadPoolExecutor(2) as workers:
+        first = workers.submit(model, ["same"], query=True)
+        assert started.wait(5)
+        done = model.inflight["query: same"]["done"]
+        wait = done.wait
+
+        def signal_join():
+            joined.set()
+            return wait(5)
+
+        monkeypatch.setattr(done, "wait", signal_join)
+        second = workers.submit(model, ["same"], query=True)
+        try:
+            assert joined.wait(5)
+        finally:
+            release.set()
+        for result in (first, second):
+            with pytest.raises(RuntimeError, match="retry me"):
+                result.result(timeout=5)
+    assert model(["same"], query=True) == [[2.0]]
+    assert calls == [["query: same"], ["query: same"]]
+    assert not model.inflight

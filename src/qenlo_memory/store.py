@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -181,12 +181,38 @@ def _lexical(pairs: Sequence[tuple[int, float]]) -> dict[int, float]:
 
 
 def rank(dense: Sequence[tuple[int, float]], words: Sequence[tuple[int, float]],
-         timed: Sequence[tuple[int, float]] = ()) -> list[tuple[int, float]]:
-    """Fuse recall's dense, lexical and optional time-window channels, best first."""
+         timed: Sequence[tuple[int, float]] = (), *, query: str = "",
+         texts: Mapping[int, str] | None = None) -> list[tuple[int, float]]:
+    """Fuse the three channels, then reward complementary evidence among close matches."""
     d, w, t = _norm(dense), _lexical(words), _norm(timed)
     scores = {i: 0.5 * d.get(i, 0) + 0.5 * w.get(i, 0) + 0.4 * t.get(i, 0)
               for i in d.keys() | w.keys() | t.keys()}
-    return sorted(scores.items(), key=lambda pair: pair[1], reverse=True)
+    ranked = sorted(scores.items(), key=lambda pair: pair[1], reverse=True)
+    if texts is None or len(ranked) < 3:
+        return ranked
+
+    # Keep the strongest hit. A note covering a missing part of the question can
+    # overtake a near tie, even if it came from the same agent or session.
+    terms = set(WORD.findall(query.lower())) - STOP
+    if len(terms) < 2:
+        return ranked
+    pool = ranked[:32]
+    hits = {i: terms.intersection(WORD.findall(texts[i][:4096].lower())) for i, _ in pool}
+    first, best = pool.pop(0)
+    missing = set().union(*hits.values()) - hits[first]
+    if not missing or not hits[first]:
+        return ranked
+    # Fixed denominator makes each remaining bonus non-increasing. Bound the
+    # adjustment to 12% of the original score and never exceed the first hit.
+    weight = 0.12 / len(missing)
+    out = [(first, best)]
+    while missing and pool:
+        adjusted = [score * (1 + weight * len(hits[i] & missing)) for i, score in pool]
+        pos = max(range(len(pool)), key=adjusted.__getitem__)
+        i, _ = pool.pop(pos)
+        out.append((i, min(best, adjusted[pos])))
+        missing.difference_update(hits[i])
+    return out + pool + ranked[32:]
 
 
 class Embedder:
@@ -198,6 +224,7 @@ class Embedder:
         # concurrent single-text calls (one per daemon request) are pooled into one ollama call: ollama runs embed
         # requests one at a time, so 100 agents queued 100 calls (2.3 s) where one batch takes 0.9 s (research/src/load.py)
         self.waiting, self.ready = [], threading.Condition()
+        self.inflight = {}
         threading.Thread(target=self._batcher, daemon=True).start()
         try:
             self.dim = len(self(["probe"])[0])
@@ -211,14 +238,18 @@ class Embedder:
         prefix = self.spec.query if query else self.spec.doc
         texts = [prefix + t for t in texts]
         if len(texts) == 1:
-            job = {"text": texts[0], "done": threading.Event()}
+            # Share only unfinished work, keyed by the actual prefixed model input.
+            # Every caller still searches its own live store and applies its filters.
             with self.ready:
-                self.waiting.append(job)
-                self.ready.notify()
+                job = self.inflight.get(texts[0])
+                if job is None:
+                    job = self.inflight[texts[0]] = {"text": texts[0], "done": threading.Event()}
+                    self.waiting.append(job)
+                    self.ready.notify()
             job["done"].wait()
             if "error" in job:
                 raise job["error"]
-            return [job["vector"]]
+            return [job["vector"].copy()]
         return self._embed(texts)
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
@@ -236,8 +267,10 @@ class Embedder:
             except Exception as e:  # every caller in the batch gets the error, the batcher keeps running
                 for job in jobs:
                     job["error"] = e
-            for job in jobs:
-                job["done"].set()
+            with self.ready:
+                for job in jobs:
+                    del self.inflight[job["text"]]
+                    job["done"].set()
 
     @property
     def device(self) -> str:
@@ -271,12 +304,13 @@ class _Rows(list):
 class _DB:
     """one sqlite connection shared by the daemon's request threads. each statement runs and is fetched whole
     under a lock: interleaved cursors on one connection fail with 'bad parameter or other API misuse' (found by
-    tests/test_concurrency.py). writes still serialise on Store.lock, so a transaction is never interleaved by a write."""
+    tests/test_concurrency.py). A writer holds the same lock across the transaction so other agents
+    cannot read an uncommitted key or a memory that is about to roll back."""
 
     def __init__(self, path):
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
 
     def execute(self, sql, args=()):
         with self.lock:
@@ -405,11 +439,14 @@ class Store:
         self.search_backend = response.report.actual_backend
         return [(h.id, 1 - h.distance) for h in response.results]
 
-    def _words(self, query: str, kind: str, k: int, agent: str = "", project: str = "") -> list[tuple[int, float]]:
+    def _words(self, query: str, kind: str, k: int, agent: str = "", project: str = "",
+               confirmed: bool = False) -> list[tuple[int, float]]:
         match = fts_query(query)
         if not match:
             return []
         sql = "SELECT w.rowid, bm25(words) FROM words w JOIN memories m ON m.id = w.rowid WHERE words MATCH ?"
+        if confirmed:
+            sql += " AND m.tentative IS NULL AND m.contested_by IS NULL"
         args = [match]
         for col, val in (("kind", kind), ("agent", agent), ("project", project)):
             if val:
@@ -418,13 +455,19 @@ class Store:
         rows = self.db.execute(sql + " ORDER BY bm25(words) LIMIT ?", [*args, k])
         return [(i, -s) for i, s in rows]  # fts5's bm25 is lower-is-better
 
-    def _related(self, vector, text: str) -> list[dict]:
-        """current memories that are probably about the same thing, so the agent can decide: update or keep both.
-        each carries "conflict": why it seems to disagree with the new text, by the no-llm check, or ''."""
-        near = [(i, s) for i, s in self._dense(vector, "", 4) if s >= RELATED][:3]
-        rows = self._rows(i for i, _ in near)
-        out = [{**rows[i], "score": round(s, 3)} for i, s in near if i in rows and rows[i]["text"].lower() != text.lower()]
-        return [{**r, "conflict": contradicts(text, r["text"])} for r in out]
+    def _related(self, near, text: str, project: str, old: int | None) -> list[dict]:
+        """Recheck candidates inside the write. Other projects and retired notes
+        should not consume any of the three suggestions or trigger a strict refusal."""
+        rows = self._rows((i for i, _ in near), project=project)
+        out = []
+        for i, score in near:
+            r = rows.get(i)
+            if not r or r["project"] != project or r["superseded_by"] or i == old or r["text"].lower() == text.lower():
+                continue
+            out.append({**r, "score": round(score, 3), "conflict": contradicts(text, r["text"])})
+            if len(out) == 3:
+                break
+        return out
 
     def _write(self, fn):
         """run fn inside a group commit; return what it returns or raise what it raised.
@@ -439,7 +482,8 @@ class Store:
             if not job["done"].is_set():
                 with self.qlock:
                     jobs, self.queue = self.queue, []
-                self._group(jobs)
+                with self.db.lock:
+                    self._group(jobs)
         if "error" in job:
             raise job["error"]
         return job["result"]
@@ -547,7 +591,7 @@ class Store:
         if expect is not None and (not key or replaces or expect < 0):
             raise ValueError("expect requires a key, a non-negative id and no replaces")
         vector = self.embed([text])[0]
-        related = [] if replaces else self._related(vector, text)  # outside the write: _dense takes the qenlo lock
+        near = [] if replaces else [(i, s) for i, s in self._dense(vector, "", 64) if s >= RELATED]
 
         def write():
             nonlocal project, key
@@ -578,7 +622,7 @@ class Store:
             if same and old and same["id"] == old["id"]:
                 old = None
             now = int(time.time() * 1000)
-            nearby = [r for r in related if r["project"] == project and not (old and r["id"] == old["id"])]
+            nearby = self._related(near, text, project, old and old["id"])
             conflicts = [r for r in nearby if r["conflict"]]
             if strict and conflicts and not same:
                 raise Conflict("it seems to contradict " + "; ".join(
@@ -642,7 +686,8 @@ class Store:
             self.wal = 0
         return {"added": len(ids), "skipped": len(items) - len(ids)}
 
-    def recall(self, query: str, kind: str = "", agent: str = "", project: str = "", k: int = 8, now: int = 0) -> list[dict]:
+    def recall(self, query: str, kind: str = "", agent: str = "", project: str = "", k: int = 8, now: int = 0,
+               *, confirmed: bool = False) -> list[dict]:
         if kind and kind not in KINDS:
             raise ValueError(f"kind must be one of: {', '.join(KINDS)}")
         k = max(1, min(int(k), 64))
@@ -652,12 +697,17 @@ class Store:
         # 96.38 -> 97.23 and NDCG@10 94.62 -> 94.81, with R_any@5 unchanged at 98.94
         pool = 64
         dense = self._dense(vector, kind, pool)
-        words = self._words(query, kind, pool, agent, project)
+        words = self._words(query, kind, pool, agent, project, confirmed)
         window = time_window(query, now or int(time.time() * 1000))
         timed = self._dense(vector, kind, 20, *window) if window else []
-        ranked = rank(dense, words, timed)
-        rows = self._rows((i for i, _ in ranked), agent, project)
-        return [{**rows[i], "score": round(score, 3)} for i, score in ranked if i in rows][:k]
+        # A concurrent writer can retire a vector between search and this read.
+        # Only eligible rows may set the score range or cover a query term.
+        rows = self._rows({i for i, _ in dense + words + timed}, agent, project)
+        texts = {i: (f"{r['key']} {r['text']}" if r["key"] else r["text"]) for i, r in rows.items()
+                 if not r["superseded_by"] and not (confirmed and (r["tentative"] or r["contested_by"]))}
+        channels = [[(i, s) for i, s in channel if i in texts] for channel in (dense, words, timed)]
+        ranked = rank(*channels, query=query, texts=texts)
+        return [{**rows[i], "score": round(score, 3)} for i, score in ranked[:k]]
 
     def facets(self) -> dict[str, dict[str, int]]:
         """Count current memories by kind, agent and named project."""
@@ -797,25 +847,32 @@ class Store:
         if waiting:
             count = "50+" if len(waiting) > 50 else str(len(waiting))
             notes.append(f"{count} memories wait on a decision. Use pending to review them.")
-        if query:
-            matches = self.recall(query, project=project, k=8)
-        else:
-            matches = []
-        core = [m for m in self.recent(50, kind="long_term") if m["project"] in ("", project)]
-        recent = self.recent(15, project=project) if project else []
+        matches = self.recall(query, project=project, k=8, confirmed=True) if query else []
+        live = "superseded_by IS NULL AND tentative IS NULL AND contested_by IS NULL"
+        core = self.db.execute(f"SELECT * FROM memories WHERE {live} AND kind = 'long_term'"
+                               " AND project IN ('', ?) ORDER BY id DESC LIMIT 50", (project,))
+        # Give each recent writer a turn before repeating one. Bound the lookback
+        # so a long-inactive agent cannot displace current work indefinitely.
+        recent = self.db.execute(
+            f"WITH latest AS (SELECT * FROM memories WHERE {live} AND project = ? ORDER BY id DESC LIMIT 64)"
+            " SELECT * FROM latest ORDER BY row_number() OVER (PARTITION BY agent ORDER BY id DESC), id DESC",
+            (project,)) if project else []
+        matched = {m["id"] for m in matches}
+        recent = [r for r in recent if r["id"] not in matched][:15]
+        entry_limit = min(700, budget // 3)
         for title, rows in (("Relevant to this task", matches), ("Recent in this project", recent),
                             ("long-term memory about the user", core)):
             header = title
             for row in rows:
-                if row["id"] in seen or row["tentative"] or row["contested_by"]:
+                if row["id"] in seen:
                     continue
                 seen.add(row["id"])
                 if header:
                     notes.append(header)
                     header = ""
                 # One pasted log should not consume the entire briefing.
-                entry = " ".join(line(row).splitlines())
-                notes.append(entry if len(entry) <= 700 else entry[:650] + f"… [truncated, see history #{row['id']}]")
+                entry = " ".join(line(dict(row)).splitlines())
+                notes.append(entry if len(entry) <= entry_limit else entry[:entry_limit - 45] + f"… [truncated, see history #{row['id']}]")
         if len(notes) == 1:
             return ""
         text = "\n".join(notes)

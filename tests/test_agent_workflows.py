@@ -141,3 +141,31 @@ def test_brief_prioritises_task_without_repeating_it(store):
     assert "another project" not in brief and "guess" not in brief
     with pytest.raises(ValueError, match="budget"):
         store.context("here", budget=499)
+
+
+def test_handoff_includes_quieter_writer_and_skips_pending_before_limits(store):
+    store.remember("reviewed schema", agent="reviewer", project="app")
+    store.remember_many([{"text": f"progress log {i} " + "details " * 100, "agent": "builder", "project": "app"}
+                         for i in range(20)])
+    brief = store.context("app", budget=500)
+    assert len(brief) <= 500 and "progress log 19" in brief and "reviewed schema" in brief
+    assert store.recent(2, project="app")[1]["agent"] == "builder"
+
+    store.remember("quartz deployment instructions", project="app")
+    store.remember_many([{"text": f"quartz quartz guess {i}", "project": "app", "tentative": True}
+                         for i in range(70)])
+    brief = store.context("app", query="quartz")
+    assert "quartz deployment instructions" in brief.split("Recent in this project")[0]
+    assert "guess" not in brief
+    assert any(r["tentative"] for r in store.recall("quartz", project="app"))
+
+
+def test_other_projects_do_not_fill_all_conflict_slots(store, monkeypatch):
+    text = "staging database listens on port 3001"
+    store.remember_many([{"text": text, "project": str(i)} for i in range(5)])
+    old = store.remember("staging database listens on port 3000", project="app")
+    monkeypatch.setattr(store, "_dense", lambda vector, kind, k: [(i, .99) for i in range(1, 7)][:k])
+    with pytest.raises(Conflict, match=f"#{old['id']}"):
+        store.remember(text, project="app", strict=True)
+    store.forget(old["id"])
+    assert not store.remember(text, project="app", strict=True)["related"]

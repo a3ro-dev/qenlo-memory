@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Atkinson+Hyperlegible+Next:wght@400;600&family=Martian+Mono:wght@400;500&display=swap">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"qenlo-memory","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.6.0","license":"https://www.apache.org/licenses/LICENSE-2.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/a3ro-dev/qenlo-memory","author":{"@type":"Person","name":"Akshat Singh Kushwaha","alternateName":"a3ro-dev","url":"https://github.com/a3ro-dev","sameAs":["https://www.linkedin.com/in/akshat-singh-kushwaha"]}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"qenlo-memory","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.7.0","license":"https://www.apache.org/licenses/LICENSE-2.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/a3ro-dev/qenlo-memory","author":{"@type":"Person","name":"Akshat Singh Kushwaha","alternateName":"a3ro-dev","url":"https://github.com/a3ro-dev","sameAs":["https://www.linkedin.com/in/akshat-singh-kushwaha"]}}
 </script>
 <script>document.documentElement.classList.add("js")</script>
 </head>
@@ -137,8 +137,8 @@ remembered #41</code></pre>
         <div><dt>words</dt><dd>sqlite ranks matching words with bm25. project and agent filters apply before the keyword result limit, so other repos can’t crowd out a match.</dd></div>
         <div><dt>time</dt><dd><q>last friday</q>, <q>last weekend</q> or <q>in september</q> becomes a timestamp window and a second dense search inside it.</dd></div>
       </dl>
-      <p class="formula"><code>0.5 · meaning + 0.5 · words + 0.25 · time</code></p>
-      <p>that recipe came out of a closed-loop study of about sixty memory papers. LoCoMo facts recall@5 went from 51.3 to 58.7, and a recency bonus, the obvious other idea, made things worse.</p>
+      <p class="formula"><code>0.5 · meaning + 0.5 · words + 0.4 · time</code></p>
+      <p>in 0.7.0 the best match stays first. when scores are close, a note covering a missing part of the question can move up. recent project notes in a handoff take turns by author.</p>
     </div>
     <figure class="shader-fig">
       <div class="shader" data-island="recall-shader" role="img" aria-label="three soft fields, meaning, words and time, adding up into one bright region where the best memory sits"></div>
@@ -196,7 +196,7 @@ $ qenlo-memory recall "daemon port"
 <section class="band" id="numbers" aria-labelledby="numbers-title">
   <div class="sec-head">
     <h2 id="numbers-title">the numbers, losses included</h2>
-    <p>everything here reproduces from <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research">research/</a> in the repo, including the ideas that made things worse. the dec 2026 run comes first. the older numbers further down come from 0.4, whose ranker used a 50-turn pool and scaled bm25 differently, and each one says so.</p>
+    <p>everything here reproduces from <a href="https://github.com/a3ro-dev/qenlo-memory/tree/main/research">research/</a> in the repo, including the ideas that made things worse. these results predate the 0.7.0 ranking changes. the dec 2026 run comes first. the older numbers further down come from 0.4, whose ranker used a 50-turn pool and scaled bm25 differently, and each one says so.</p>
     <p>that run is written up as a short <a href="/qenlo-memory/paper/">benchmark paper</a>, with the ablation, the per-type misses and the limits (<a href="/qenlo-memory/paper/qenlo-memory-benchmark-paper.pdf">pdf</a>).</p>
   </div>
 

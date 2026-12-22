@@ -49,6 +49,18 @@ class EngineTest {
     }
 
     @Test
+    fun `a missing term can break a near tie but cannot replace the strongest hit`() {
+        val e = engine()
+        fun note(id: Long, text: String, score: Double) =
+            Hit(Memory(id, Kind.SEMANTIC, text, "writer", created = id), score)
+        val hits = listOf(note(1, "deploy", 0.5), note(2, "deploy info", 0.47), note(3, "rollback", 0.44))
+        val ranked = e.coverQuery("deploy and rollback", hits)
+        assertEquals(listOf(1L, 3L, 2L), ranked.map { it.memory.id })
+        assertEquals(0.4928, ranked[1].score, 1e-8)
+        assertEquals(hits, e.coverQuery("deploy", hits))
+    }
+
+    @Test
     fun `journal failures leave reads search and retry consistent`() {
         for (failure in listOf("update", "commit")) {
             val journal = FailingJournal()

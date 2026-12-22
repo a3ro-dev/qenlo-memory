@@ -63,11 +63,11 @@ object Fts {
 
     /** the phrases `"w1" OR "w2" ...` that store.fts_query builds: each distinct non-stop word, which FTS5 then
      * tokenizes into a phrase ("staging.db.port" becomes the phrase staging db port). */
-    fun queryPhrases(text: String): List<List<String>> {
-        val words = LinkedHashSet<String>()
-        for (m in WORD.findAll(text)) words.add(m.value.lowercase())
-        return words.filter { it !in STOP }.map { tokens(it.replace("\"", "")) }.filter { it.isNotEmpty() }
-    }
+    fun queryPhrases(text: String): List<List<String>> =
+        contentWords(text).map { tokens(it) }.filter { it.isNotEmpty() }
+
+    internal fun contentWords(text: String): Set<String> =
+        WORD.findAll(text).map { it.value.lowercase() }.filter { it !in STOP }.toSet()
 }
 
 /**
